@@ -68,6 +68,8 @@ sdk.dir=C\:\\path\\to\\Android\\Sdk
 
 仓库根目录下的 `.android-sdk/` 与 `.tools/` 仅是本机开发用的本地工具链，不纳入版本控制。
 
+发布签名读取 `android/keystore.properties`（与 keystore 文件一样不纳入版本控制）；缺少该文件时 `assembleRelease` 会产出未签名包，无法安装。
+
 ## 技术栈
 
 | 领域 | 选型 |
@@ -113,7 +115,7 @@ ui-preview/                   可交互原型（React + Vite）
 ## 已知限制
 
 - 仅完成单元测试（16 例），仪器测试与 Compose UI 测试尚未补齐。
-- Release 包未签名，未在 Android 8.0 真机完成完整验收。
+- 尚未在 Android 8.0 真机完成完整验收。
 - 界面文案暂内联在 Compose 中，尚未统一抽取到 `strings.xml`。
 - 视频记录「链接」的语义（作品页 / 直链 / 封面）待确认（Q-01）。
 
