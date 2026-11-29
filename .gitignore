@@ -1,0 +1,26 @@
+# 本地工具链与构建产物（不纳入版本控制）
+.android-sdk/
+.tools/
+
+# WorkBuddy 本地会话数据与记忆
+.workbuddy/
+
+# 前端原型
+ui-preview/node_modules/
+ui-preview/dist/
+
+# 通用
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# 签名与密钥（禁止提交）
+*.keystore
+*.jks
+keystore.properties
+
+# 用户数据与备份文件
+*.lirecord.json
