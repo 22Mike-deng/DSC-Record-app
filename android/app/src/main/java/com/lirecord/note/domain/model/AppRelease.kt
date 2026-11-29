@@ -20,6 +20,13 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.7",
+            date = "2026-11-29",
+            highlights = listOf(
+                "模型设置支持填写完整接口地址，智谱等非 /v1 路径的服务商可直接使用",
+            ),
+        ),
+        AppRelease(
             version = "1.0.6",
             date = "2026-11-29",
             highlights = listOf(

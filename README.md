@@ -2,7 +2,7 @@
 
 **一款完全离线的 Android 应用，用来归档 AIGC 图片与视频作品的「标题、访问链接、生成提示词」。**
 
-应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.6` ｜ 平台：Android 8.0+
+应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.7` ｜ 平台：Android 8.0+
 
 > 应用显示名称已统一为 DSC-Record。包名 `com.lirecord.note`、数据库文件名与部分代码标识符仍沿用早期命名，属于技术标识，不影响使用。
 
@@ -48,8 +48,8 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | `1.0.6`（versionCode `7`） |
-| 版本标签 | `DSC-Record-app-v1.0.6` |
+| 版本 | `1.0.7`（versionCode `8`） |
+| 版本标签 | `DSC-Record-app-v1.0.7` |
 | 应用 ID | `com.lirecord.note` |
 | 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/latest) |
 | 历史归档 | `releases/latest/` 当前版本，`releases/history/` 历次版本（见 [归档说明](releases/README.md)） |
@@ -129,11 +129,13 @@ ui-preview/                   可交互原型（React + Vite）
 - 视频记录「链接」的语义（作品页 / 直链 / 封面）待确认（Q-01）。
 - 豆包视频未登录解析到的是带水印预览版；无水印原片依赖登录态与平台专有加密流，未在客户端实现。
 - 标题优化需自备兼容 OpenAI 协议的模型与 API Key；未配置时「优化」只提示去设置，不会发起请求。
+- Base URL 暂不支持带查询串的写法（如 Azure 的 `?api-version=`）；填了非 http/https 地址时会透出系统英文报错。
 
 ## 版本记录
 
 | 版本 | 说明 |
 | --- | --- |
+| `DSC-Record-app-v1.0.7` | 模型 Base URL 支持填写完整接口地址（如智谱 `/api/paas/v4/chat/completions`），不再重复拼接；填根路径仍自动补全。新增 7 个单元测试，共 70 例通过。 |
 | `DSC-Record-app-v1.0.6` | 模型设置新增「测试连接」；详情页视频改为页内直接播放并预加载封面；分类与专辑选择改为居中弹窗；记录/分类/专辑支持按范围导出备份。新增 4 个单元测试，共 51 例通过。 |
 | `DSC-Record-app-v1.0.5` | 标题输入框新增「优化」：按提示词自动生成标题，可补充要求继续生成或一键采用；设置新增模型配置（兼容 OpenAI 协议，支持自定义 Base URL 与 API Key）。新增 16 个单元测试，共 47 例通过。 |
 | `DSC-Record-app-v1.0.4` | 设置页新增「更新记录」，按版本倒序展示历史变更，当前版本高亮标注；发版开始归档安装包到 `releases/`。新增 2 个单元测试，共 31 例通过。 |

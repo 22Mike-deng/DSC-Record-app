@@ -98,6 +98,73 @@ class ModelConfigTest {
     }
 
     @Test
+    fun `根路径会自动补上补全路径`() {
+        // DeepSeek 与智谱的根路径写法，都应补出 /chat/completions
+        assertEquals(
+            "https://api.deepseek.com/v1/chat/completions",
+            ModelConfig(baseUrl = "https://api.deepseek.com/v1").completionsUrl(),
+        )
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            ModelConfig(baseUrl = "https://open.bigmodel.cn/api/paas/v4").completionsUrl(),
+        )
+    }
+
+    @Test
+    fun `完整端点原样使用不再重复拼接`() {
+        // 按智谱官方文档填完整端点时，不能拼成 .../chat/completions/chat/completions
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            ModelConfig(baseUrl = "https://open.bigmodel.cn/api/paas/v4/chat/completions")
+                .completionsUrl(),
+        )
+    }
+
+    @Test
+    fun `完整端点带结尾斜杠与空格也能识别`() {
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            ModelConfig(baseUrl = "https://open.bigmodel.cn/api/paas/v4/chat/completions/")
+                .completionsUrl(),
+        )
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            ModelConfig(baseUrl = "  https://open.bigmodel.cn/api/paas/v4/chat/completions  ")
+                .completionsUrl(),
+        )
+    }
+
+    @Test
+    fun `根路径带结尾斜杠不会产生双斜杠`() {
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            ModelConfig(baseUrl = "https://open.bigmodel.cn/api/paas/v4/").completionsUrl(),
+        )
+    }
+
+    @Test
+    fun `形似的路径不被当成完整端点`() {
+        // 只是结尾像 /chat/completions，实际是另一个接口，必须继续追加
+        assertEquals(
+            "https://api.example.com/v2/chat/completions-v2/chat/completions",
+            ModelConfig(baseUrl = "https://api.example.com/v2/chat/completions-v2").completionsUrl(),
+        )
+        assertEquals(
+            "https://api.example.com/chat/completions2/chat/completions",
+            ModelConfig(baseUrl = "https://api.example.com/chat/completions2").completionsUrl(),
+        )
+    }
+
+    @Test
+    fun `默认配置指向 DeepSeek 的补全接口`() {
+        assertEquals(
+            "https://api.deepseek.com/v1/chat/completions",
+            ModelConfig().completionsUrl(),
+        )
+        assertEquals("/chat/completions", ModelConfig.COMPLETIONS_PATH)
+    }
+
+    @Test
     fun `缺少 API Key 时不算配置完成`() {
         assertFalse(ModelConfig(apiKey = "").isReady)
         assertFalse(ModelConfig(apiKey = "   ").isReady)

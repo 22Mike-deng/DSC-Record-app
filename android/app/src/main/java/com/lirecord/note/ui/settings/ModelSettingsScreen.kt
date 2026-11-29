@@ -68,7 +68,8 @@ fun ModelSettingsScreen(
                 onValueChange = viewModel::onBaseUrlChange,
                 placeholder = "https://api.deepseek.com/v1",
                 label = "Base URL",
-                helper = "填到 /v1 为止，兼容 OpenAI 格式的服务都能用",
+                helper = "两种写法都行：填根路径（如 https://api.deepseek.com/v1），" +
+                    "或直接填完整接口地址（如 https://open.bigmodel.cn/api/paas/v4/chat/completions）",
             )
 
             LiTextField(

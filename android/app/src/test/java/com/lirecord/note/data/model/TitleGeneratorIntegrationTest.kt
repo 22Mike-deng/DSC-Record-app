@@ -96,6 +96,22 @@ class TitleGeneratorIntegrationTest {
         assertEquals("未配置时不应发起网络请求", 0, server.requestCount)
     }
 
+    @Test
+    fun `填完整端点时请求打到原始路径`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody("""{"choices":[{"message":{"content":"青灰雨天"}}]}"""),
+        )
+
+        val config = ModelConfig(
+            baseUrl = server.url("/api/paas/v4/chat/completions").toString(),
+            modelName = "glm-4-flash",
+            apiKey = "sk-test",
+        )
+
+        assertTrue(TitleGenerator(OkHttpClient()).suggest(config, "雨天街景", null).isSuccess)
+        assertEquals("/api/paas/v4/chat/completions", server.takeRequest().path)
+    }
+
     private fun config(apiKey: String = "sk-test") = ModelConfig(
         baseUrl = server.url("/v1").toString(),
         modelName = "mock-model",
