@@ -16,7 +16,7 @@ data class BackupBundle(
 ) {
     companion object {
         const val CURRENT_FORMAT_VERSION = 1
-        const val SUGGESTED_FILE_NAME = "LiRecord_Note_备份.lirecord.json"
+        const val SUGGESTED_FILE_NAME = "DSC-Record_备份.lirecord.json"
     }
 }
 

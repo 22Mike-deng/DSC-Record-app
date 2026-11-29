@@ -34,10 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +51,11 @@ import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
 import com.lirecord.note.ui.theme.LocalLiColors
 
-private const val APP_VERSION = "1.0.0"
+/** 版本号直接读应用清单，避免与 build.gradle 里的 versionName 脱节。 */
+@Suppress("DEPRECATION")
+private fun appVersionName(context: android.content.Context): String = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+}.getOrNull().orEmpty()
 
 @Composable
 fun SettingsScreen(
@@ -59,6 +65,8 @@ fun SettingsScreen(
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val messenger = LocalMessenger.current
+    val context = LocalContext.current
+    val versionName = remember(context) { appVersionName(context) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -99,13 +107,13 @@ fun SettingsScreen(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "LiRecord Note",
+                        text = "DSC-Record",
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "版本 $APP_VERSION · Android",
+                        text = "版本 $versionName · Android",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textFaint,
                     )
@@ -158,7 +166,7 @@ fun SettingsScreen(
                 title = "导出备份",
                 subtitle = "保存全部记录、分类和专辑为 JSON 文件",
                 onClick = {
-                    exportLauncher.launch("LiRecord_Note_备份.lirecord.json")
+                    exportLauncher.launch("DSC-Record_备份.lirecord.json")
                 },
                 busy = state.exporting,
             )
@@ -191,9 +199,9 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             SettingsRow(
                 icon = Icons.Filled.Info,
-                title = "关于 LiRecord Note",
+                title = "关于 DSC-Record",
                 subtitle = "轻量级 AIGC 创作记录工具",
-                onClick = { messenger.show("LiRecord Note · 让灵感有迹可循") },
+                onClick = { messenger.show("DSC-Record · 让灵感有迹可循") },
             )
 
             Spacer(Modifier.height(18.dp))
@@ -204,7 +212,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(26.dp))
             Text(
-                text = "LiRecord Note\n记录灵感，留住创作。",
+                text = "DSC-Record\n记录灵感，留住创作。",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textFaint,
                 textAlign = TextAlign.Center,

@@ -52,7 +52,7 @@ class JsonBackupRepository(
             val bundle = try {
                 json.decodeFromString(BackupBundle.serializer(), text)
             } catch (error: Exception) {
-                throw BackupException("文件不是有效的 LiRecord 备份 JSON")
+                throw BackupException("文件不是有效的 DSC-Record 备份 JSON")
             }
             if (bundle.formatVersion != BackupBundle.CURRENT_FORMAT_VERSION) {
                 throw BackupException("备份格式版本 ${bundle.formatVersion} 不受支持")

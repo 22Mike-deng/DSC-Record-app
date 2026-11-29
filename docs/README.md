@@ -1,6 +1,6 @@
-# LiRecord Note 技术文档
+# DSC-Record 技术文档
 
-本目录包含 LiRecord Note 首版的需求、技术设计、数据库设计和测试验收文档。
+本目录包含 DSC-Record 首版的需求、技术设计、数据库设计和测试验收文档。
 
 ## 文档列表
 
@@ -13,7 +13,7 @@
 
 ## 已确认范围
 
-- 应用名：LiRecord Note。
+- 应用名：DSC-Record。
 - 平台：Android。
 - 技术路线：Kotlin 原生。
 - 核心功能：AIGC 图片记录、AIGC 视频记录、分类和专辑。

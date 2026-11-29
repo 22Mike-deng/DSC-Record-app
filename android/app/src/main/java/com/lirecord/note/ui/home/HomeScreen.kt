@@ -76,7 +76,7 @@ fun HomeScreen(
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "LiRecord Note",
+                    text = "DSC-Record",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,

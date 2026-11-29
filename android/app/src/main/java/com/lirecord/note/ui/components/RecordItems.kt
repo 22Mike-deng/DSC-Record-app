@@ -1,5 +1,6 @@
 package com.lirecord.note.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,11 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lirecord.note.R
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.theme.LocalLiColors
@@ -40,24 +44,14 @@ import com.lirecord.note.ui.theme.toneOf
 
 @Composable
 fun BrandMark(size: Dp = 42.dp) {
-    Box(
+    Image(
+        painter = painterResource(id = R.mipmap.ic_launcher),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF8B7BFF), Color(0xFF5B4DE0)),
-                ),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "Li",
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.37f).sp,
-        )
-    }
+            .clip(RoundedCornerShape(size * 0.28f)),
+    )
 }
 
 /**
