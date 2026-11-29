@@ -11,6 +11,7 @@ ui-preview/dist/
 
 # 通用
 .gradle/
+.kotlin/
 build/
 local.properties
 *.iml

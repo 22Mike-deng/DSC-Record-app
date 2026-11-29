@@ -1,0 +1,246 @@
+package com.lirecord.note.data.backup
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import com.lirecord.note.data.local.database.LiRecordDatabase
+import com.lirecord.note.data.local.entity.AlbumEntity
+import com.lirecord.note.data.local.entity.CategoryEntity
+import com.lirecord.note.data.local.entity.CreationRecordEntity
+import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.repository.ImportSummary
+import com.lirecord.note.domain.validation.NameValidator
+import com.lirecord.note.domain.validation.RecordValidator
+import com.lirecord.note.domain.model.RecordInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.time.Instant
+
+/**
+ * 本地 JSON 备份（FR-BACKUP-01～07 / 《02-技术方案》9）。
+ *
+ * - 导出：读取快照 → 序列化 → 通过系统文档 URI 写入。
+ * - 导入：限长读取 → 解析 → 逐项校验 → 单事务合并写入，异常整体回滚。
+ */
+class JsonBackupRepository(
+    private val context: Context,
+    private val database: LiRecordDatabase,
+) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    suspend fun exportTo(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bundle = buildBundle()
+            val text = json.encodeToString(BackupBundle.serializer(), bundle)
+            val stream = context.contentResolver.openOutputStream(uri, "wt")
+                ?: throw BackupException("无法写入所选位置，请重新选择保存位置")
+            stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            Unit
+        }
+    }
+
+    suspend fun importFrom(uri: Uri): Result<ImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val text = readLimitedText(uri)
+            val bundle = try {
+                json.decodeFromString(BackupBundle.serializer(), text)
+            } catch (error: Exception) {
+                throw BackupException("文件不是有效的 LiRecord 备份 JSON")
+            }
+            if (bundle.formatVersion != BackupBundle.CURRENT_FORMAT_VERSION) {
+                throw BackupException("备份格式版本 ${bundle.formatVersion} 不受支持")
+            }
+            merge(bundle)
+        }
+    }
+
+    private suspend fun buildBundle(): BackupBundle {
+        val categories = database.categoryDao().getAllForBackup()
+        val albums = database.albumDao().getAllForBackup()
+        val records = database.recordDao().getAllForBackup()
+        return BackupBundle(
+            formatVersion = BackupBundle.CURRENT_FORMAT_VERSION,
+            exportedAt = Instant.now().toString(),
+            categories = categories.map {
+                BackupCategory(it.id, it.name, it.createdAt, it.updatedAt)
+            },
+            albums = albums.map {
+                BackupAlbum(it.id, it.name, it.createdAt, it.updatedAt)
+            },
+            records = records.map {
+                BackupRecord(
+                    id = it.id,
+                    recordType = it.recordType.name,
+                    title = it.title,
+                    contentUrl = it.contentUrl,
+                    prompt = it.prompt,
+                    categoryId = it.categoryId,
+                    albumId = it.albumId,
+                    createdAt = it.createdAt,
+                    updatedAt = it.updatedAt,
+                )
+            },
+        )
+    }
+
+    /**
+     * 全程单事务。任何结构性错误抛出异常 → 整体回滚；
+     * 单条记录字段不合法则计入 failed，不阻断其余记录导入。
+     */
+    private suspend fun merge(bundle: BackupBundle): ImportSummary {
+        val categoryNames = LinkedHashMap<Long, String>()
+        bundle.categories.forEach { category ->
+            if (category.id <= 0) throw BackupException("备份中存在无效的分类 ID")
+            val name = category.name.trim()
+            if (NameValidator.validateCategoryName(name) != null) {
+                throw BackupException("备份中存在无效的分类名称")
+            }
+            if (categoryNames.put(category.id, name) != null) {
+                throw BackupException("备份中存在重复的分类 ID")
+            }
+        }
+
+        val albumNames = LinkedHashMap<Long, String>()
+        bundle.albums.forEach { album ->
+            if (album.id <= 0) throw BackupException("备份中存在无效的专辑 ID")
+            val name = album.name.trim()
+            if (NameValidator.validateAlbumName(name) != null) {
+                throw BackupException("备份中存在无效的专辑名称")
+            }
+            if (albumNames.put(album.id, name) != null) {
+                throw BackupException("备份中存在重复的专辑 ID")
+            }
+        }
+
+        var failed = 0
+        val accepted = mutableListOf<BackupRecord>()
+        bundle.records.forEach { record ->
+            val type = when (record.recordType) {
+                RecordType.IMAGE.name -> RecordType.IMAGE
+                RecordType.VIDEO.name -> RecordType.VIDEO
+                else -> null
+            }
+            val structurallyValid = type != null &&
+                categoryNames.containsKey(record.categoryId) &&
+                (record.albumId == null || albumNames.containsKey(record.albumId)) &&
+                record.createdAt >= 0 &&
+                record.updatedAt >= record.createdAt &&
+                RecordValidator.validate(
+                    RecordInput(
+                        type = type,
+                        title = record.title,
+                        contentUrl = record.contentUrl,
+                        prompt = record.prompt,
+                        categoryId = record.categoryId,
+                        albumId = record.albumId,
+                    ),
+                ).hasError.not()
+            if (structurallyValid) accepted.add(record) else failed++
+        }
+
+        var added = 0
+        var skipped = 0
+
+        database.withTransaction {
+            val categoryIds = HashMap<Long, Long>()
+            categoryNames.forEach { (backupId, name) ->
+                val existing = database.categoryDao().findByName(name)
+                categoryIds[backupId] = existing?.id ?: database.categoryDao().insert(
+                    CategoryEntity(
+                        name = name,
+                        createdAt = nowOrFallback(bundle, backupId, true),
+                        updatedAt = nowOrFallback(bundle, backupId, true),
+                    ),
+                )
+            }
+
+            val albumIds = HashMap<Long, Long>()
+            albumNames.forEach { (backupId, name) ->
+                val existing = database.albumDao().findByName(name)
+                albumIds[backupId] = existing?.id ?: database.albumDao().insert(
+                    AlbumEntity(
+                        name = name,
+                        createdAt = nowOrFallback(bundle, backupId, false),
+                        updatedAt = nowOrFallback(bundle, backupId, false),
+                    ),
+                )
+            }
+
+            accepted.forEach { record ->
+                val categoryId = categoryIds[record.categoryId]
+                    ?: throw BackupException("备份中的分类引用无效")
+                val albumId = record.albumId?.let { albumIds[it] }
+                val type = RecordType.fromStored(record.recordType)
+                val duplicate = database.recordDao().countIdentical(
+                    type = type.name,
+                    title = record.title.trim(),
+                    url = record.contentUrl.trim(),
+                    prompt = record.prompt.trim(),
+                    categoryId = categoryId,
+                    albumId = albumId ?: -1L,
+                    createdAt = record.createdAt,
+                )
+                if (duplicate > 0) {
+                    skipped++
+                } else {
+                    database.recordDao().insert(
+                        CreationRecordEntity(
+                            recordType = type,
+                            title = record.title.trim(),
+                            contentUrl = record.contentUrl.trim(),
+                            prompt = record.prompt.trim(),
+                            categoryId = categoryId,
+                            albumId = albumId,
+                            createdAt = record.createdAt,
+                            updatedAt = record.updatedAt,
+                        ),
+                    )
+                    added++
+                }
+            }
+        }
+
+        return ImportSummary(addedRecords = added, skippedRecords = skipped, failedRecords = failed)
+    }
+
+    /** 分类/专辑时间缺失时回退到导入时刻，避免写入负数或倒序时间。 */
+    private fun nowOrFallback(bundle: BackupBundle, backupId: Long, isCategory: Boolean): Long {
+        val source = if (isCategory) {
+            bundle.categories.firstOrNull { it.id == backupId }?.createdAt
+        } else {
+            bundle.albums.firstOrNull { it.id == backupId }?.createdAt
+        }
+        return source?.takeIf { it >= 0 } ?: System.currentTimeMillis()
+    }
+
+    private fun readLimitedText(uri: Uri): String {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw BackupException("无法读取所选文件")
+        input.use { stream ->
+            val buffer = ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val read = stream.read(chunk)
+                if (read < 0) break
+                total += read
+                if (total > MAX_BYTES) {
+                    throw BackupException("备份文件超过 ${MAX_BYTES / 1024 / 1024} MB，已停止读取")
+                }
+                buffer.write(chunk, 0, read)
+            }
+            return buffer.toString("UTF-8")
+        }
+    }
+
+    private companion object {
+        const val MAX_BYTES = 8L * 1024 * 1024
+    }
+}

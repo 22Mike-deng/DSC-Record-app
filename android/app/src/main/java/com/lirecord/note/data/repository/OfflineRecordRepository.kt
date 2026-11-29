@@ -1,0 +1,146 @@
+package com.lirecord.note.data.repository
+
+import com.lirecord.note.data.local.database.LiRecordDatabase
+import com.lirecord.note.data.local.entity.CreationRecordEntity
+import com.lirecord.note.data.local.toDomain
+import com.lirecord.note.domain.model.RecordCounts
+import com.lirecord.note.domain.model.RecordDetails
+import com.lirecord.note.domain.model.RecordInput
+import com.lirecord.note.domain.model.RecordQuery
+import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.repository.RecordRepository
+import com.lirecord.note.domain.repository.SaveResult
+import com.lirecord.note.domain.validation.RecordValidator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+
+class OfflineRecordRepository(
+    private val database: LiRecordDatabase,
+) : RecordRepository {
+
+    private val recordDao = database.recordDao()
+    private val categoryDao = database.categoryDao()
+    private val albumDao = database.albumDao()
+
+    override fun observeRecords(query: RecordQuery): Flow<List<RecordDetails>> =
+        recordDao.observeRecords(
+            type = query.type?.name,
+            categoryId = query.categoryId,
+            albumId = if (query.withoutAlbum) null else query.albumId,
+            withoutAlbum = if (query.withoutAlbum) 1 else 0,
+            keyword = escapeLike(query.keyword),
+        ).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeRecent(type: RecordType?, limit: Int): Flow<List<RecordDetails>> =
+        recordDao.observeRecent(type?.name, limit)
+            .map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeCounts(): Flow<RecordCounts> = combine(
+        recordDao.observeTotalCount(),
+        recordDao.observeCountByType(RecordType.IMAGE.name),
+        recordDao.observeCountByType(RecordType.VIDEO.name),
+    ) { total, images, videos -> RecordCounts(total = total, images = images, videos = videos) }
+
+    override fun observeRecord(id: Long): Flow<RecordDetails?> =
+        recordDao.observeRecord(id).map { it?.toDomain() }
+
+    override suspend fun getRecord(id: Long): RecordDetails? = recordDao.getRecord(id)?.toDomain()
+
+    override suspend fun createRecord(input: RecordInput): SaveResult {
+        val prepared = prepare(input) ?: return SaveResult.Invalid(
+            RecordValidator.validate(input).firstMessage ?: "请检查输入内容",
+        )
+        val now = System.currentTimeMillis()
+        return try {
+            val id = recordDao.insert(
+                CreationRecordEntity(
+                    recordType = prepared.type,
+                    title = prepared.title,
+                    contentUrl = prepared.contentUrl,
+                    prompt = prepared.prompt,
+                    categoryId = prepared.categoryId,
+                    albumId = prepared.albumId,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            SaveResult.Success(id)
+        } catch (error: Exception) {
+            SaveResult.Failure("保存失败，请重试")
+        }
+    }
+
+    override suspend fun updateRecord(id: Long, input: RecordInput): SaveResult {
+        val current = recordDao.getRecord(id) ?: return SaveResult.Failure("记录不存在或已被删除")
+        val prepared = prepare(input) ?: return SaveResult.Invalid(
+            RecordValidator.validate(input).firstMessage ?: "请检查输入内容",
+        )
+        return try {
+            recordDao.update(
+                current.record.copy(
+                    // 类型创建后不可修改（D-04 / 6.4）
+                    recordType = current.record.recordType,
+                    title = prepared.title,
+                    contentUrl = prepared.contentUrl,
+                    prompt = prepared.prompt,
+                    categoryId = prepared.categoryId,
+                    albumId = prepared.albumId,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            SaveResult.Success(id)
+        } catch (error: Exception) {
+            SaveResult.Failure("保存失败，请重试")
+        }
+    }
+
+    override suspend fun deleteRecord(id: Long): Boolean =
+        try {
+            recordDao.deleteById(id) > 0
+        } catch (error: Exception) {
+            false
+        }
+
+    override suspend fun countByCategory(categoryId: Long): Int = recordDao.countByCategory(categoryId)
+
+    /** 校验通过并确认外键引用有效后返回清洗过的字段。 */
+    private suspend fun prepare(input: RecordInput): Prepared? {
+        if (RecordValidator.validate(input).hasError) return null
+        val categoryId = input.categoryId ?: return null
+        if (categoryDao.getById(categoryId) == null) return null
+        val albumId = input.albumId?.takeIf { albumDao.getById(it) != null }
+        return Prepared(
+            type = input.type,
+            title = input.title.trim(),
+            contentUrl = input.contentUrl.trim(),
+            prompt = input.prompt.trim(),
+            categoryId = categoryId,
+            albumId = albumId,
+        )
+    }
+
+    private data class Prepared(
+        val type: RecordType,
+        val title: String,
+        val contentUrl: String,
+        val prompt: String,
+        val categoryId: Long,
+        val albumId: Long?,
+    )
+
+    companion object {
+        /**
+         * LIKE 通配符转义，避免用户输入的 `%`、`_` 被当作通配符
+         * （《03-数据库设计》10.1）。
+         */
+        fun escapeLike(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            return trimmed
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+        }
+    }
+}

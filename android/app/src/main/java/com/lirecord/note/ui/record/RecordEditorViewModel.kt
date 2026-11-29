@@ -1,0 +1,300 @@
+package com.lirecord.note.ui.record
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.data.local.datastore.DraftPayload
+import com.lirecord.note.data.local.datastore.DraftStore
+import com.lirecord.note.domain.model.RecordInput
+import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.repository.AlbumRepository
+import com.lirecord.note.domain.repository.AlbumWithCount
+import com.lirecord.note.domain.repository.CategoryRepository
+import com.lirecord.note.domain.repository.CategoryWithCount
+import com.lirecord.note.domain.repository.RecordRepository
+import com.lirecord.note.domain.repository.SaveResult
+import com.lirecord.note.domain.validation.RecordValidationErrors
+import com.lirecord.note.domain.validation.RecordValidator
+import com.lirecord.note.ui.appContainer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class EditorUiState(
+    val type: RecordType = RecordType.IMAGE,
+    val title: String = "",
+    val contentUrl: String = "",
+    val prompt: String = "",
+    val categoryId: Long? = null,
+    val albumId: Long? = null,
+    val editingId: Long? = null,
+    val categories: List<CategoryWithCount> = emptyList(),
+    val albums: List<AlbumWithCount> = emptyList(),
+    val errors: RecordValidationErrors = RecordValidationErrors.None,
+    val showErrors: Boolean = false,
+    val submitting: Boolean = false,
+    val ready: Boolean = false,
+    val defaultsApplied: Boolean = false,
+    /** 用户是否真正改动过内容，用于返回时判断是否需要放弃确认。 */
+    val dirty: Boolean = false,
+) {
+    val isEditing: Boolean get() = editingId != null
+
+    val selectedCategoryName: String?
+        get() = categories.firstOrNull { it.category.id == categoryId }?.category?.name
+
+    val selectedAlbumName: String?
+        get() = albums.firstOrNull { it.album.id == albumId }?.album?.name
+}
+
+sealed interface EditorEvent {
+    data class Saved(val recordId: Long) : EditorEvent
+    data class Message(val text: String) : EditorEvent
+    data object MissingRecord : EditorEvent
+}
+
+class RecordEditorViewModel(
+    private val editingId: Long?,
+    private val initialType: RecordType,
+    private val recordRepository: RecordRepository,
+    private val categoryRepository: CategoryRepository,
+    private val albumRepository: AlbumRepository,
+    private val draftStore: DraftStore,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        EditorUiState(type = initialType, editingId = editingId),
+    )
+    val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
+
+    private val _events = Channel<EditorEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    private var draftJob: Job? = null
+
+    private val draftKey: String
+        get() = editingId?.let { "record_$it" } ?: "new_${_uiState.value.type.name}"
+
+    init {
+        observeCollections()
+        load()
+    }
+
+    /** 分类、专辑列表持续观察，新建后无需手动刷新（FR-EDIT-04）。 */
+    private fun observeCollections() {
+        viewModelScope.launch {
+            categoryRepository.observeCategories().collect { categories ->
+                _uiState.update { state ->
+                    val next = state.copy(categories = categories)
+                    val shouldDefault = !state.isEditing &&
+                        state.categoryId == null &&
+                        !state.defaultsApplied &&
+                        categories.isNotEmpty()
+                    if (shouldDefault) {
+                        next.copy(
+                            categoryId = categories.first().category.id,
+                            defaultsApplied = true,
+                        )
+                    } else {
+                        next
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            albumRepository.observeAlbums().collect { albums ->
+                _uiState.update { it.copy(albums = albums) }
+            }
+        }
+    }
+
+    private fun load() {
+        viewModelScope.launch {
+            if (editingId != null) {
+                val details = recordRepository.getRecord(editingId)
+                if (details == null) {
+                    _uiState.update { it.copy(ready = true) }
+                    _events.send(EditorEvent.MissingRecord)
+                    return@launch
+                }
+                val record = details.record
+                val draft = draftStore.load("record_$editingId")
+                val source = draft ?: DraftPayload(
+                    type = record.type.name,
+                    title = record.title,
+                    contentUrl = record.contentUrl,
+                    prompt = record.prompt,
+                    categoryId = record.categoryId,
+                    albumId = record.albumId,
+                )
+                _uiState.update {
+                    it.copy(
+                        type = record.type,
+                        title = source.title,
+                        contentUrl = source.contentUrl,
+                        prompt = source.prompt,
+                        categoryId = source.categoryId ?: record.categoryId,
+                        albumId = source.albumId,
+                        categories = it.categories,
+                        albums = it.albums,
+                        ready = true,
+                        defaultsApplied = true,
+                    )
+                }
+            } else {
+                val draft = draftStore.load("new_${initialType.name}")
+                _uiState.update {
+                    it.copy(
+                        title = draft?.title.orEmpty(),
+                        contentUrl = draft?.contentUrl.orEmpty(),
+                        prompt = draft?.prompt.orEmpty(),
+                        categoryId = draft?.categoryId,
+                        albumId = draft?.albumId,
+                        ready = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun onTypeChange(type: RecordType) {
+        if (_uiState.value.isEditing) return
+        mutate { it.copy(type = type) }
+    }
+
+    fun onTitleChange(value: String) = mutate { it.copy(title = value) }
+
+    fun onUrlChange(value: String) = mutate { it.copy(contentUrl = value) }
+
+    fun onPromptChange(value: String) = mutate { it.copy(prompt = value) }
+
+    fun onCategorySelected(categoryId: Long) = mutate { it.copy(categoryId = categoryId) }
+
+    fun onAlbumSelected(albumId: Long?) = mutate { it.copy(albumId = albumId) }
+
+    /** 编辑页内直接新建分类（FR-EDIT-04）。 */
+    fun createCategory(name: String) {
+        viewModelScope.launch {
+            when (val result = categoryRepository.createCategory(name)) {
+                is SaveResult.Success -> {
+                    _uiState.update { it.copy(categoryId = result.id, defaultsApplied = true) }
+                    _events.send(EditorEvent.Message("分类已创建"))
+                }
+
+                SaveResult.DuplicateName -> _events.send(EditorEvent.Message("名称已存在，请换一个名称"))
+                is SaveResult.Invalid -> _events.send(EditorEvent.Message(result.message))
+                is SaveResult.Failure -> _events.send(EditorEvent.Message(result.message))
+            }
+        }
+    }
+
+    fun save() {
+        val state = _uiState.value
+        if (state.submitting) return
+
+        val input = state.toInput()
+        val errors = RecordValidator.validate(input)
+        _uiState.update { it.copy(showErrors = true, errors = errors) }
+        if (errors.hasError) {
+            _events.trySend(EditorEvent.Message(errors.firstMessage ?: "请先完善必填内容"))
+            return
+        }
+
+        _uiState.update { it.copy(submitting = true) }
+        viewModelScope.launch {
+            val result = if (editingId != null) {
+                recordRepository.updateRecord(editingId, input)
+            } else {
+                recordRepository.createRecord(input)
+            }
+            when (result) {
+                is SaveResult.Success -> {
+                    draftJob?.cancel()
+                    draftStore.clear(draftKey)
+                    _events.send(EditorEvent.Saved(result.id))
+                }
+
+                is SaveResult.Invalid -> {
+                    _uiState.update { it.copy(submitting = false) }
+                    _events.send(EditorEvent.Message(result.message))
+                }
+
+                SaveResult.DuplicateName -> {
+                    _uiState.update { it.copy(submitting = false) }
+                    _events.send(EditorEvent.Message("记录内容重复"))
+                }
+
+                is SaveResult.Failure -> {
+                    _uiState.update { it.copy(submitting = false) }
+                    _events.send(EditorEvent.Message(result.message))
+                }
+            }
+        }
+    }
+
+    /** 用户明确放弃编辑：清除草稿，避免下次进入仍是旧输入。 */
+    fun discard() {
+        draftJob?.cancel()
+        viewModelScope.launch { draftStore.clear(draftKey) }
+    }
+
+    private fun mutate(transform: (EditorUiState) -> EditorUiState) {
+        _uiState.update { current ->
+            val next = transform(current).copy(dirty = true)
+            if (next.showErrors) next.copy(errors = RecordValidator.validate(next.toInput())) else next
+        }
+        scheduleDraftSave()
+    }
+
+    private fun scheduleDraftSave() {
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            delay(500)
+            val state = _uiState.value
+            if (!state.ready) return@launch
+            draftStore.save(
+                draftKey,
+                DraftPayload(
+                    type = state.type.name,
+                    title = state.title,
+                    contentUrl = state.contentUrl,
+                    prompt = state.prompt,
+                    categoryId = state.categoryId,
+                    albumId = state.albumId,
+                ),
+            )
+        }
+    }
+
+    companion object {
+        fun factory(recordId: Long?, type: RecordType) = viewModelFactory {
+            initializer {
+                val container = appContainer()
+                RecordEditorViewModel(
+                    editingId = recordId,
+                    initialType = type,
+                    recordRepository = container.recordRepository,
+                    categoryRepository = container.categoryRepository,
+                    albumRepository = container.albumRepository,
+                    draftStore = container.draftStore,
+                )
+            }
+        }
+    }
+}
+
+private fun EditorUiState.toInput() = RecordInput(
+    type = type,
+    title = title,
+    contentUrl = contentUrl,
+    prompt = prompt,
+    categoryId = categoryId,
+    albumId = albumId,
+)

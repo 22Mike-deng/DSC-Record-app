@@ -1,0 +1,57 @@
+package com.lirecord.note.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.domain.model.RecordCounts
+import com.lirecord.note.domain.model.RecordDetails
+import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.repository.RecordRepository
+import com.lirecord.note.ui.appContainer
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+
+data class HomeUiState(
+    val counts: RecordCounts = RecordCounts(),
+    val recent: List<RecordDetails> = emptyList(),
+    val activeType: RecordType? = null,
+    val loaded: Boolean = false,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModel(
+    private val recordRepository: RecordRepository,
+) : ViewModel() {
+
+    private val activeType = MutableStateFlow<RecordType?>(null)
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        recordRepository.observeCounts(),
+        activeType.flatMapLatest { type -> recordRepository.observeRecent(type, RECENT_LIMIT) },
+        activeType,
+    ) { counts, recent, type ->
+        HomeUiState(counts = counts, recent = recent, activeType = type, loaded = true)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = HomeUiState(),
+    )
+
+    fun selectType(type: RecordType?) {
+        activeType.value = type
+    }
+
+    companion object {
+        private const val RECENT_LIMIT = 4
+
+        val Factory = viewModelFactory {
+            initializer { HomeViewModel(appContainer().recordRepository) }
+        }
+    }
+}
