@@ -2,7 +2,7 @@
 
 **一款完全离线的 Android 应用，用来归档 AIGC 图片与视频作品的「标题、访问链接、生成提示词」。**
 
-应用内名称：**LiRecord Note** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`v1.0.0-alpha01` ｜ 平台：Android 8.0+
+应用内名称：**LiRecord Note** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.0` ｜ 平台：Android 8.0+
 
 > 仓库名 `DSC-Record-app` 与包名沿用了早期命名，应用图标与界面显示的名称是 LiRecord Note，两者指同一个应用。
 
@@ -46,8 +46,11 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 | 项 | 值 |
 | --- | --- |
 | 版本 | `1.0.0`（versionCode `1`） |
+| 版本标签 | `DSC-Record-app-v1.0.0` |
 | 应用 ID | `com.lirecord.note` |
-| 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/tag/DSC-Record-app) |
+| 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/latest) |
+
+标签统一采用 `DSC-Record-app-v<主>.<次>.<修订>` 格式，与应用的 `versionName` 保持一致。
 
 ## 构建
 
@@ -123,7 +126,7 @@ ui-preview/                   可交互原型（React + Vite）
 
 | 版本 | 说明 |
 | --- | --- |
-| `v1.0.0-alpha01` | 首个可运行版本。完成工程骨架与数据库、记录/分类/专辑 CRUD、搜索筛选与图片预览、编辑草稿、JSON 备份导入导出；Debug 与 Release 均构建通过，16 个单元测试通过。 |
+| `DSC-Record-app-v1.0.0` | 首个可安装版本。完成工程骨架与数据库、记录/分类/专辑 CRUD、搜索筛选与图片预览、编辑草稿、JSON 备份导入导出；Release 包使用正式 keystore 签名（`app-release.apk`，1.8 MB），16 个单元测试通过。 |
 
 ---
 
