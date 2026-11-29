@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.datastore.DraftPayload
 import com.lirecord.note.data.local.datastore.DraftStore
+import com.lirecord.note.domain.model.MediaPreview
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.domain.repository.AlbumRepository
@@ -60,12 +62,21 @@ sealed interface EditorEvent {
     data object MissingRecord : EditorEvent
 }
 
+/** 链接预览的三种可见状态；默认收起，用户主动展开才发起解析。 */
+sealed interface PreviewState {
+    data object Hidden : PreviewState
+    data object Loading : PreviewState
+    data class Ready(val preview: MediaPreview) : PreviewState
+    data class Failed(val message: String) : PreviewState
+}
+
 class RecordEditorViewModel(
     private val editingId: Long?,
     private val initialType: RecordType,
     private val recordRepository: RecordRepository,
     private val categoryRepository: CategoryRepository,
     private val albumRepository: AlbumRepository,
+    private val linkPreviewRepository: LinkPreviewRepository,
     private val draftStore: DraftStore,
 ) : ViewModel() {
 
@@ -76,6 +87,11 @@ class RecordEditorViewModel(
 
     private val _events = Channel<EditorEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
+
+    private val _preview = MutableStateFlow<PreviewState>(PreviewState.Hidden)
+    val preview: StateFlow<PreviewState> = _preview.asStateFlow()
+
+    private var previewJob: Job? = null
 
     private var draftJob: Job? = null
 
@@ -239,9 +255,38 @@ class RecordEditorViewModel(
         }
     }
 
+    /** 展开预览：按当前输入解析可播放/可展示的媒体地址。 */
+    fun requestPreview() {
+        val url = _uiState.value.contentUrl.trim()
+        if (url.isEmpty()) {
+            _events.trySend(EditorEvent.Message("请先填写链接"))
+            return
+        }
+        previewJob?.cancel()
+        _preview.value = PreviewState.Loading
+        previewJob = viewModelScope.launch {
+            linkPreviewRepository.preview(url)
+                .onSuccess { _preview.value = PreviewState.Ready(it) }
+                .onFailure {
+                    _preview.value = PreviewState.Failed(it.message ?: "预览失败，请稍后重试")
+                }
+        }
+    }
+
+    fun dismissPreview() {
+        previewJob?.cancel()
+        _preview.value = PreviewState.Hidden
+    }
+
+    /** 用解析出的直链替换输入框内容，由用户主动选择。 */
+    fun applyResolvedUrl(resolvedUrl: String) {
+        mutate { it.copy(contentUrl = resolvedUrl) }
+        dismissPreview()
+        _events.trySend(EditorEvent.Message("已替换为解析后的直链"))
+    }
+
     /** 用户明确放弃编辑：清除草稿，避免下次进入仍是旧输入。 */
-    fun discard() {
-        draftJob?.cancel()
+    fun discard() {        draftJob?.cancel()
         viewModelScope.launch { draftStore.clear(draftKey) }
     }
 
@@ -283,6 +328,7 @@ class RecordEditorViewModel(
                     recordRepository = container.recordRepository,
                     categoryRepository = container.categoryRepository,
                     albumRepository = container.albumRepository,
+                    linkPreviewRepository = container.linkPreviewRepository,
                     draftStore = container.draftStore,
                 )
             }

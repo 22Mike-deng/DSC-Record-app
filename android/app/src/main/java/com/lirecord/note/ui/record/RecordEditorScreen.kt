@@ -1,6 +1,9 @@
 package com.lirecord.note.ui.record
 
 import androidx.activity.compose.BackHandler
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +81,10 @@ fun RecordEditorScreen(
 ) {
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val previewState by viewModel.preview.collectAsStateWithLifecycle()
     val messenger = LocalMessenger.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
 
     var showDiscard by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
@@ -156,6 +165,14 @@ fun RecordEditorScreen(
                 helper = "仅保存链接，不会上传或下载作品文件",
                 leadingIcon = Icons.Filled.Link,
             )
+            if (state.contentUrl.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                LinkPreviewBar(
+                    type = state.type,
+                    url = state.contentUrl,
+                    onClick = viewModel::requestPreview,
+                )
+            }
             Spacer(Modifier.height(16.dp))
 
             LiTextField(
@@ -304,6 +321,27 @@ fun RecordEditorScreen(
             },
             onDismiss = { showAlbumPicker = false },
             emptyHint = "还没有专辑，可先保存记录，之后在“专辑”页创建。",
+        )
+    }
+
+    if (previewState !is PreviewState.Hidden) {
+        LinkPreviewDialog(
+            state = previewState,
+            onDismiss = viewModel::dismissPreview,
+            onCopyLink = { link ->
+                clipboard.setText(AnnotatedString(link))
+                messenger.show("直链已复制到剪贴板")
+            },
+            onApplyResolved = viewModel::applyResolvedUrl,
+            onOpenBrowser = {
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(state.contentUrl.trim())),
+                    )
+                } catch (error: ActivityNotFoundException) {
+                    messenger.show("没有可以打开该链接的应用")
+                }
+            },
         )
     }
 

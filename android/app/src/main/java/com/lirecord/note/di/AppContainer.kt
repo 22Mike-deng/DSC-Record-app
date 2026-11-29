@@ -2,6 +2,7 @@ package com.lirecord.note.di
 
 import android.content.Context
 import com.lirecord.note.data.backup.JsonBackupRepository
+import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.repository.OfflineAlbumRepository
@@ -10,6 +11,8 @@ import com.lirecord.note.data.repository.OfflineRecordRepository
 import com.lirecord.note.domain.repository.AlbumRepository
 import com.lirecord.note.domain.repository.CategoryRepository
 import com.lirecord.note.domain.repository.RecordRepository
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
  * 应用级手动依赖容器，不引入反射型 DI（《02-技术方案》3.4）。
@@ -25,6 +28,15 @@ class AppContainer(context: Context) {
     val albumRepository: AlbumRepository = OfflineAlbumRepository(database)
     val backupRepository = JsonBackupRepository(appContext, database)
     val draftStore = DraftStore(appContext)
+
+    /** 预览解析用的 HTTP 客户端，超时收紧，避免用户等太久。 */
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    val linkPreviewRepository = LinkPreviewRepository(httpClient)
 
     /** 图片/视频共用作品页，选中类型在应用级共享。 */
     val recordsSelection = RecordsSelection()
