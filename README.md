@@ -52,13 +52,15 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 | 当前版本标签 | `v1.0.0-alpha01` |
 | versionName / versionCode | `1.0.0` / `1` |
 | 应用 ID | `com.lirecord.note` |
-| 最新 Debug APK | `android/app/build/outputs/apk/debug/app-debug.apk`（约 18 MB，可直接安装） |
-| Release APK | `android/app/build/outputs/apk/release/app-release-unsigned.apk`（约 1.8 MB，未签名；该产物基于较早一次构建，分发前请用最新代码重新构建） |
+| 最新 Debug APK | [`android/app/build/outputs/apk/debug/app-debug.apk`](android/app/build/outputs/apk/debug/app-debug.apk)（约 18 MB，可直接安装） |
+| Release APK | [`android/app/build/outputs/apk/release/app-release-unsigned.apk`](android/app/build/outputs/apk/release/app-release-unsigned.apk)（约 1.8 MB，未签名；该产物基于较早一次构建，分发前请用最新代码重新构建） |
+| 构建产物目录 | [`android/app/build/outputs/apk/`](android/app/build/outputs/apk/) |
 
-两点说明：
+三点说明：
 
-1. **仓库不含二进制产物**。`build/` 已被 `.gitignore` 排除，克隆后需要按下节命令本地构建；APK 路径是构建后生成的相对路径。
+1. **仓库不含二进制产物**。`build/` 已被 `.gitignore` 排除，克隆后需要按下节命令本地构建。上表的链接指向构建产物，**在本地仓库中可直接点开，在 GitHub 网页上会 404**；对外分享安装包请使用 GitHub Releases。
 2. **Release 包尚未签名**。正式分发需要配置 keystore，建议通过 GitHub Releases 附上签名后的 APK。
+3. **分发渠道**：[GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases)，发布时上传签名后的 APK 并附上版本说明。
 
 ## 构建
 
