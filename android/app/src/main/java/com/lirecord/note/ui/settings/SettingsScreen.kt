@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -64,6 +65,7 @@ private fun appVersionName(context: android.content.Context): String = runCatchi
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenModelSettings: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val colors = LocalLiColors.current
@@ -191,6 +193,15 @@ fun SettingsScreen(
                 title = "主题",
                 subtitle = "跟随系统深色或浅色模式",
                 onClick = { messenger.show("当前跟随系统主题") },
+            )
+
+            Spacer(Modifier.height(20.dp))
+            GroupTitle("模型")
+            SettingsRow(
+                icon = Icons.Filled.AutoAwesome,
+                title = "标题优化模型",
+                subtitle = "配置 API Key，用提示词自动生成标题",
+                onClick = onOpenModelSettings,
             )
 
             Spacer(Modifier.height(20.dp))

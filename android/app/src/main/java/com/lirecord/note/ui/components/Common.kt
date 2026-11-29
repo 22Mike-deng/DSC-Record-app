@@ -327,6 +327,8 @@ fun LiTextField(
     leadingIcon: ImageVector? = null,
     minLines: Int = 1,
     trailing: @Composable (() -> Unit)? = null,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation =
+        androidx.compose.ui.text.input.VisualTransformation.None,
 ) {
     val colors = LocalLiColors.current
     Column(modifier = modifier.fillMaxWidth()) {
@@ -361,6 +363,7 @@ fun LiTextField(
             },
             singleLine = singleLine,
             minLines = minLines,
+            visualTransformation = visualTransformation,
             shape = RoundedCornerShape(14.dp),
             textStyle = MaterialTheme.typography.bodyLarge,
             isError = error != null,

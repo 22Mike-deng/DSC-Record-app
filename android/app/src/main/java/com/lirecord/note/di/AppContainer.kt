@@ -5,6 +5,8 @@ import com.lirecord.note.data.backup.JsonBackupRepository
 import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.datastore.DraftStore
+import com.lirecord.note.data.local.datastore.ModelConfigStore
+import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.data.repository.OfflineAlbumRepository
 import com.lirecord.note.data.repository.OfflineCategoryRepository
 import com.lirecord.note.data.repository.OfflineRecordRepository
@@ -37,6 +39,10 @@ class AppContainer(context: Context) {
         .build()
 
     val linkPreviewRepository = LinkPreviewRepository(httpClient)
+
+    /** 标题优化模型的配置与调用。 */
+    val modelConfigStore = ModelConfigStore(appContext)
+    val titleGenerator = TitleGenerator(httpClient)
 
     /** 图片/视频共用作品页，选中类型在应用级共享。 */
     val recordsSelection = RecordsSelection()

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
@@ -75,6 +76,7 @@ fun RecordEditorScreen(
     type: RecordType,
     onBack: () -> Unit,
     onSaved: (Long) -> Unit,
+    onOpenModelSettings: () -> Unit,
     viewModel: RecordEditorViewModel = viewModel(
         factory = RecordEditorViewModel.factory(recordId, type),
     ),
@@ -82,6 +84,7 @@ fun RecordEditorScreen(
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val previewState by viewModel.preview.collectAsStateWithLifecycle()
+    val titleSuggestion by viewModel.titleSuggestion.collectAsStateWithLifecycle()
     val messenger = LocalMessenger.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -152,6 +155,29 @@ fun RecordEditorScreen(
                 label = "标题 *",
                 maxLength = 120,
                 error = state.errors.title,
+                trailing = {
+                    // 用提示词让模型总结标题；未配置模型时弹窗里会引导去设置。
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { viewModel.suggestTitle() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "优化",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                        )
+                    }
+                },
             )
             Spacer(Modifier.height(16.dp))
 
@@ -341,6 +367,19 @@ fun RecordEditorScreen(
                 } catch (error: ActivityNotFoundException) {
                     messenger.show("没有可以打开该链接的应用")
                 }
+            },
+        )
+    }
+
+    if (titleSuggestion !is TitleSuggestionState.Hidden) {
+        TitleSuggestionDialog(
+            state = titleSuggestion,
+            onApply = viewModel::applySuggestedTitle,
+            onRetry = { instruction -> viewModel.suggestTitle(instruction) },
+            onDismiss = viewModel::dismissTitleSuggestion,
+            onOpenModelSettings = {
+                viewModel.dismissTitleSuggestion()
+                onOpenModelSettings()
             },
         )
     }

@@ -19,6 +19,7 @@ import com.lirecord.note.ui.record.RecordDetailScreen
 import com.lirecord.note.ui.record.RecordEditorScreen
 import com.lirecord.note.ui.record.RecordListScreen
 import com.lirecord.note.ui.search.SearchScreen
+import com.lirecord.note.ui.settings.ModelSettingsScreen
 import com.lirecord.note.ui.settings.SettingsScreen
 
 object Routes {
@@ -33,6 +34,7 @@ object Routes {
     const val COLLECTION = "collection/{kind}/{id}"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
+    const val MODEL_SETTINGS = "model-settings"
 
     const val NO_RECORD = -1L
 
@@ -99,6 +101,7 @@ fun LiRecordNavHost(navController: NavHostController) {
                 type = type,
                 onBack = { navController.popBackStack() },
                 onSaved = { navController.popBackStack() },
+                onOpenModelSettings = { navController.navigate(Routes.MODEL_SETTINGS) },
             )
         }
 
@@ -159,7 +162,14 @@ fun LiRecordNavHost(navController: NavHostController) {
         }
 
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenModelSettings = { navController.navigate(Routes.MODEL_SETTINGS) },
+            )
+        }
+
+        composable(Routes.MODEL_SETTINGS) {
+            ModelSettingsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

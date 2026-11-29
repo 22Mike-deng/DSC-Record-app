@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.datastore.DraftPayload
 import com.lirecord.note.data.local.datastore.DraftStore
+import com.lirecord.note.data.local.datastore.ModelConfigStore
+import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.domain.model.MediaPreview
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordType
@@ -70,6 +72,14 @@ sealed interface PreviewState {
     data class Failed(val message: String) : PreviewState
 }
 
+/** 标题优化的三种状态；点「优化」后才发起请求。 */
+sealed interface TitleSuggestionState {
+    data object Hidden : TitleSuggestionState
+    data object Loading : TitleSuggestionState
+    data class Ready(val title: String) : TitleSuggestionState
+    data class Failed(val message: String) : TitleSuggestionState
+}
+
 class RecordEditorViewModel(
     private val editingId: Long?,
     private val initialType: RecordType,
@@ -77,6 +87,8 @@ class RecordEditorViewModel(
     private val categoryRepository: CategoryRepository,
     private val albumRepository: AlbumRepository,
     private val linkPreviewRepository: LinkPreviewRepository,
+    private val titleGenerator: TitleGenerator,
+    private val modelConfigStore: ModelConfigStore,
     private val draftStore: DraftStore,
 ) : ViewModel() {
 
@@ -92,6 +104,11 @@ class RecordEditorViewModel(
     val preview: StateFlow<PreviewState> = _preview.asStateFlow()
 
     private var previewJob: Job? = null
+
+    private val _titleSuggestion = MutableStateFlow<TitleSuggestionState>(TitleSuggestionState.Hidden)
+    val titleSuggestion: StateFlow<TitleSuggestionState> = _titleSuggestion.asStateFlow()
+
+    private var titleJob: Job? = null
 
     private var draftJob: Job? = null
 
@@ -255,8 +272,50 @@ class RecordEditorViewModel(
         }
     }
 
-    /** 展开预览：按当前输入解析可播放/可展示的媒体地址。 */
-    fun requestPreview() {
+    /**
+     * 点「优化」：读取当前提示词，让模型总结一个标题。
+     *
+     * @param instruction 用户附加的要求（例如"更文艺一点"），用于「继续」时细化。
+     */
+    fun suggestTitle(instruction: String = "") {
+        val snapshot = _uiState.value
+        if (snapshot.prompt.isBlank()) {
+            _events.trySend(EditorEvent.Message("先填写提示词，模型才能总结标题"))
+            return
+        }
+        titleJob?.cancel()
+        _titleSuggestion.value = TitleSuggestionState.Loading
+        titleJob = viewModelScope.launch {
+            val config = modelConfigStore.current()
+            if (!config.isReady) {
+                _titleSuggestion.value = TitleSuggestionState.Failed(
+                    "还没有配置模型，请到「设置 → 标题优化模型」填写 API Key",
+                )
+                return@launch
+            }
+            titleGenerator.suggest(config, snapshot.prompt, instruction)
+                .onSuccess { _titleSuggestion.value = TitleSuggestionState.Ready(it) }
+                .onFailure {
+                    _titleSuggestion.value = TitleSuggestionState.Failed(
+                        it.message ?: "生成失败，请稍后重试",
+                    )
+                }
+        }
+    }
+
+    /** 采用模型给出的标题，写回输入框。 */
+    fun applySuggestedTitle(title: String) {
+        mutate { it.copy(title = title.take(120)) }
+        dismissTitleSuggestion()
+        _events.trySend(EditorEvent.Message("已使用生成的标题"))
+    }
+
+    fun dismissTitleSuggestion() {
+        titleJob?.cancel()
+        _titleSuggestion.value = TitleSuggestionState.Hidden
+    }
+
+    /** 展开预览：按当前输入解析可播放/可展示的媒体地址。 */    fun requestPreview() {
         val url = _uiState.value.contentUrl.trim()
         if (url.isEmpty()) {
             _events.trySend(EditorEvent.Message("请先填写链接"))
@@ -329,6 +388,8 @@ class RecordEditorViewModel(
                     categoryRepository = container.categoryRepository,
                     albumRepository = container.albumRepository,
                     linkPreviewRepository = container.linkPreviewRepository,
+                    titleGenerator = container.titleGenerator,
+                    modelConfigStore = container.modelConfigStore,
                     draftStore = container.draftStore,
                 )
             }

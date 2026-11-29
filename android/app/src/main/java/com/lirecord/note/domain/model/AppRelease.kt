@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.5",
+            date = "2026-11-29",
+            highlights = listOf(
+                "标题输入框新增「优化」，按提示词自动生成标题",
+                "设置里可配置模型接口与 API Key，支持 OpenAI 兼容服务",
+                "生成的标题可一键采用，也可补充要求后继续生成",
+            ),
+        ),
+        AppRelease(
             version = "1.0.4",
             date = "2026-11-29",
             highlights = listOf(
