@@ -61,6 +61,17 @@ android {
         }
     }
 
+    // 产物统一命名：DSC-Record-app-v<版本号>.apk；缺少签名配置时加 -unsigned 后缀，避免误发不可安装的包
+    applicationVariants.all {
+        if (buildType.name == "release") {
+            val unsignedSuffix = if (hasReleaseKeystore) "" else "-unsigned"
+            outputs.all {
+                (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                    "DSC-Record-app-v${versionName}$unsignedSuffix.apk"
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -59,7 +59,7 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 ```bash
 cd android
 ./gradlew assembleDebug        # 生成 app-debug.apk
-./gradlew assembleRelease      # 生成未签名 release 包
+./gradlew assembleRelease      # 生成 DSC-Record-app-v<版本号>.apk（已签名）
 ./gradlew testDebugUnitTest    # 运行单元测试
 ```
 
@@ -71,7 +71,7 @@ sdk.dir=C\:\\path\\to\\Android\\Sdk
 
 仓库根目录下的 `.android-sdk/` 与 `.tools/` 仅是本机开发用的本地工具链，不纳入版本控制。
 
-发布签名读取 `android/keystore.properties`（与 keystore 文件一样不纳入版本控制）；缺少该文件时 `assembleRelease` 会产出未签名包，无法安装。
+发布签名读取 `android/keystore.properties`（与 keystore 文件一样不纳入版本控制）；缺少该文件时产物名会带 `-unsigned` 后缀，无法安装。
 
 ## 技术栈
 
@@ -126,7 +126,7 @@ ui-preview/                   可交互原型（React + Vite）
 
 | 版本 | 说明 |
 | --- | --- |
-| `DSC-Record-app-v1.0.0` | 首个可安装版本。完成工程骨架与数据库、记录/分类/专辑 CRUD、搜索筛选与图片预览、编辑草稿、JSON 备份导入导出；Release 包使用正式 keystore 签名（`app-release.apk`，1.8 MB），16 个单元测试通过。 |
+| `DSC-Record-app-v1.0.0` | 首个可安装版本。完成工程骨架与数据库、记录/分类/专辑 CRUD、搜索筛选与图片预览、编辑草稿、JSON 备份导入导出；Release 包使用正式 keystore 签名（`DSC-Record-app-v1.0.0.apk`，1.8 MB），16 个单元测试通过。 |
 
 ---
 
