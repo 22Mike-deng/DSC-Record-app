@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
@@ -34,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +52,7 @@ import com.lirecord.note.ui.components.ConfirmDialog
 import com.lirecord.note.ui.components.InlineNote
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
+import com.lirecord.note.domain.model.AppChangelog
 import com.lirecord.note.ui.theme.LocalLiColors
 
 /** 版本号直接读应用清单，避免与 build.gradle 里的 versionName 脱节。 */
@@ -67,6 +71,7 @@ fun SettingsScreen(
     val messenger = LocalMessenger.current
     val context = LocalContext.current
     val versionName = remember(context) { appVersionName(context) }
+    var showChangelog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -198,6 +203,13 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(8.dp))
             SettingsRow(
+                icon = Icons.Filled.History,
+                title = "更新记录",
+                subtitle = "按版本查看历史变更",
+                onClick = { showChangelog = true },
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsRow(
                 icon = Icons.Filled.Info,
                 title = "关于 DSC-Record",
                 subtitle = "轻量级 AIGC 创作记录工具",
@@ -229,6 +241,14 @@ fun SettingsScreen(
             confirmLabel = "导入备份",
             onConfirm = viewModel::confirmImport,
             onDismiss = viewModel::cancelImport,
+        )
+    }
+
+    if (showChangelog) {
+        ChangelogDialog(
+            entries = AppChangelog.entries,
+            currentVersion = versionName,
+            onDismiss = { showChangelog = false },
         )
     }
 }

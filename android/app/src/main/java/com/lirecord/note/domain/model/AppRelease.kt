@@ -1,0 +1,64 @@
+package com.lirecord.note.domain.model
+
+/**
+ * 一条版本更新记录，用于设置页的「更新记录」。
+ *
+ * 按 [AppChangelog.entries] 的顺序展示，最新版本排在最前并高亮。
+ */
+data class AppRelease(
+    val version: String,
+    val date: String,
+    val highlights: List<String>,
+)
+
+/**
+ * 内置更新记录。发版时在列表最前面追加一条，并同步 `versionName`。
+ *
+ * 只写用户能感知的变化，不写重构、依赖升级这类内部改动。
+ */
+object AppChangelog {
+
+    val entries: List<AppRelease> = listOf(
+        AppRelease(
+            version = "1.0.4",
+            date = "2026-11-29",
+            highlights = listOf(
+                "设置页新增「更新记录」，可按版本倒序查看历史变更",
+                "当前版本在记录列表中高亮标注",
+            ),
+        ),
+        AppRelease(
+            version = "1.0.3",
+            date = "2026-11-29",
+            highlights = listOf(
+                "详情页点击封面即可预览：视频直接播放，图片查看大图",
+                "预览弹窗支持复制解析后的直链",
+            ),
+        ),
+        AppRelease(
+            version = "1.0.2",
+            date = "2026-11-29",
+            highlights = listOf(
+                "新增链接预览，编辑时可展开确认作品内容",
+                "支持解析豆包视频分享链接，直接播放",
+            ),
+        ),
+        AppRelease(
+            version = "1.0.1",
+            date = "2026-11-29",
+            highlights = listOf(
+                "应用更名为 DSC-Record，启用全新图标",
+                "设置页版本号改为读取应用信息，与安装包保持一致",
+            ),
+        ),
+        AppRelease(
+            version = "1.0.0",
+            date = "2026-11-29",
+            highlights = listOf(
+                "首个正式版本：图片与视频创作记录",
+                "分类、专辑整理，关键词搜索与组合筛选",
+                "JSON 备份导出与导入",
+            ),
+        ),
+    )
+}

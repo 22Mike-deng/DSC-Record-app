@@ -2,7 +2,7 @@
 
 **一款完全离线的 Android 应用，用来归档 AIGC 图片与视频作品的「标题、访问链接、生成提示词」。**
 
-应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.3` ｜ 平台：Android 8.0+
+应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.4` ｜ 平台：Android 8.0+
 
 > 应用显示名称已统一为 DSC-Record。包名 `com.lirecord.note`、数据库文件名与部分代码标识符仍沿用早期命名，属于技术标识，不影响使用。
 
@@ -46,10 +46,11 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | `1.0.3`（versionCode `4`） |
-| 版本标签 | `DSC-Record-app-v1.0.3` |
+| 版本 | `1.0.4`（versionCode `5`） |
+| 版本标签 | `DSC-Record-app-v1.0.4` |
 | 应用 ID | `com.lirecord.note` |
 | 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/latest) |
+| 历史归档 | `releases/latest/` 当前版本，`releases/history/` 历次版本（见 [归档说明](releases/README.md)） |
 
 标签统一采用 `DSC-Record-app-v<主>.<次>.<修订>` 格式，与应用的 `versionName` 保持一致。
 
@@ -93,10 +94,11 @@ sdk.dir=C\:\\path\\to\\Android\\Sdk
 android/                      Android 工程（单模块 app）
   app/src/main/java/com/lirecord/note/
     domain/                   模型、校验规则、仓储接口
-    data/                     Room 实体与 DAO、仓储实现、备份、草稿
+    data/                     Room 实体与 DAO、仓储实现、备份、链接解析
     ui/                       主题、公共组件、导航与各功能页面
   app/src/test/               单元测试
 docs/                         需求、技术方案、数据库设计、测试计划
+releases/                     安装包归档：latest/ 当前版本，history/ 历史版本
 ui-preview/                   可交互原型（React + Vite）
 ```
 
@@ -128,6 +130,7 @@ ui-preview/                   可交互原型（React + Vite）
 
 | 版本 | 说明 |
 | --- | --- |
+| `DSC-Record-app-v1.0.4` | 设置页新增「更新记录」，按版本倒序展示历史变更，当前版本高亮标注；发版开始归档安装包到 `releases/`。新增 2 个单元测试，共 31 例通过。 |
 | `DSC-Record-app-v1.0.3` | 详情页封面可点击：视频直接内嵌播放、图片查看大图，复用编辑页的解析与预览组件；详情页不提供「用直链替换」写入动作。新增 5 个单元测试，共 29 例通过。 |
 | `DSC-Record-app-v1.0.2` | 新增链接预览：编辑页按需展开，图片直接显示、视频内嵌播放；支持解析豆包视频分享页为可播放直链（未登录为带水印预览版），可复制或替换输入框。新增 8 个单元测试，共 24 例通过。 |
 | `DSC-Record-app-v1.0.1` | 应用更名为 DSC-Record，启用新应用图标（自适应图标 + 各密度位图），版本号升至 1.0.1（versionCode 2）；设置页版本号改为读取应用清单，避免与构建配置脱节。 |

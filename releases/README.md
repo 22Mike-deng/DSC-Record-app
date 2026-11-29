@@ -1,0 +1,33 @@
+# 安装包归档
+
+每次发版都把旧包移进 `history/`，保证任何一版都找得回、可校验。安装包随仓库一起提交，同时仍在 GitHub Releases 发布供下载。
+
+## 目录约定
+
+```text
+releases/
+  latest/     当前版本安装包
+  history/    历史版本安装包（发新版时从 latest 移入）
+```
+
+## 每次发版的归档流程
+
+1. 修改 `android/app/build.gradle.kts` 的 `versionName` / `versionCode`。
+2. 构建：`cd android && ./gradlew assembleRelease`，产物在 `app/build/outputs/apk/release/`。
+3. 把 `latest/` 里的上一版移到 `history/`。
+4. 把新包复制到 `latest/`，在下方清单登记版本、大小与 SHA-256。
+5. 提交代码并打标签 `DSC-Record-app-v<版本号>`，同步更新根目录 README 的版本信息与 `AppChangelog`。
+
+> `app/build/` 会被 `clean` 清空，所以第 4 步不要跳过——归档目录才是长期保存的位置。
+
+## 版本清单
+
+| 版本 | 日期 | 归档文件 | 大小 | SHA-256 |
+| --- | --- | --- | --- | --- |
+| 1.0.4 | 2026-11-29 | `latest/DSC-Record-app-v1.0.4.apk` | 2.2 MB | `3c27764a…2780ecc0` |
+| 1.0.3 | 2026-11-29 | `history/DSC-Record-app-v1.0.3.apk` | 2.2 MB | `26c7caed…ae7770f0` |
+| 1.0.2 | 2026-11-29 | 未留档 | — | — |
+| 1.0.1 | 2026-11-29 | 未留档 | — | — |
+| 1.0.0 | 2026-11-29 | 仅 GitHub Releases | 1.8 MB | — |
+
+未留档说明：1.0.1 与 1.0.2 的构建产物在调试期间被 `clean` 清除，当时没有归档目录，无法补回。1.0.0 的安装包可在 GitHub Releases 页面下载。从 1.0.3 起按上述流程执行。
