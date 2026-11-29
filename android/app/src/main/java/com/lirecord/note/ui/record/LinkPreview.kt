@@ -130,14 +130,18 @@ fun LinkPreviewBar(
 
 /**
  * 预览弹窗：图片直接显示，视频解析后内嵌播放，无法解析时退化为浏览器打开。
+ *
+ * @param onApplyResolved 用解析出的直链替换输入框内容，仅 [showApplyAction] 为 true 时生效。
+ * @param showApplyAction 是否展示「用直链替换」按钮；编辑页需要，详情页只读故传 false。
  */
 @Composable
 fun LinkPreviewDialog(
     state: PreviewState,
     onDismiss: () -> Unit,
     onCopyLink: (String) -> Unit,
-    onApplyResolved: (String) -> Unit,
+    onApplyResolved: (String) -> Unit = {},
     onOpenBrowser: () -> Unit,
+    showApplyAction: Boolean = true,
 ) {
     val colors = LocalLiColors.current
     Dialog(
@@ -324,11 +328,14 @@ fun LinkPreviewDialog(
                                     onClick = { onCopyLink(preview.playUrl.orEmpty()) },
                                     modifier = Modifier.weight(1f),
                                 )
-                                PrimaryButton(
-                                    text = "用直链替换",
-                                    onClick = { onApplyResolved(preview.playUrl.orEmpty()) },
-                                    modifier = Modifier.weight(1f),
-                                )
+                                // 详情页只读，「用直链替换」属于编辑动作，按需隐藏。
+                                if (showApplyAction) {
+                                    PrimaryButton(
+                                        text = "用直链替换",
+                                        onClick = { onApplyResolved(preview.playUrl.orEmpty()) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))

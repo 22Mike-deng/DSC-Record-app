@@ -3,9 +3,12 @@ package com.lirecord.note.ui.record
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -78,6 +82,7 @@ fun RecordDetailScreen(
 ) {
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val previewState by viewModel.preview.collectAsStateWithLifecycle()
     val messenger = LocalMessenger.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -132,17 +137,39 @@ fun RecordDetailScreen(
                     .fillMaxWidth()
                     .height(300.dp),
             ) {
-                RecordCover(
-                    seed = record.id.toInt(),
-                    type = record.type,
-                    imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
-                        record.contentUrl
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    cornerRadius = 0.dp,
+                // 封面即预览入口：点一下按记录链接解析，图片看大图、视频直接播放。
+                val coverInteraction = remember { MutableInteractionSource() }
+                val coverPressed by coverInteraction.collectIsPressedAsState()
+                val coverScale by animateFloatAsState(
+                    targetValue = if (coverPressed) 0.985f else 1f,
+                    label = "recordCoverPressScale",
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = coverScale
+                            scaleY = coverScale
+                        }
+                        .clickable(
+                            interactionSource = coverInteraction,
+                            indication = null,
+                            onClickLabel = "预览作品",
+                            onClick = { viewModel.requestPreview(record.contentUrl) },
+                        ),
+                ) {
+                    RecordCover(
+                        seed = record.id.toInt(),
+                        type = record.type,
+                        imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
+                            record.contentUrl
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        cornerRadius = 0.dp,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -380,6 +407,20 @@ fun RecordDetailScreen(
                 openLink()
             },
             onDismiss = { showOpenLink = false },
+        )
+    }
+
+    // 预览弹窗与编辑页同一套组件，仅隐藏「用直链替换」这类写入动作。
+    if (previewState !is PreviewState.Hidden) {
+        LinkPreviewDialog(
+            state = previewState,
+            onDismiss = viewModel::dismissPreview,
+            onCopyLink = { link ->
+                clipboard.setText(AnnotatedString(link))
+                messenger.show("直链已复制到剪贴板")
+            },
+            onOpenBrowser = openLink,
+            showApplyAction = false,
         )
     }
 }
