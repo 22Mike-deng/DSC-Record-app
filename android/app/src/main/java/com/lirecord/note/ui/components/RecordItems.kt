@@ -44,8 +44,10 @@ import com.lirecord.note.ui.theme.toneOf
 
 @Composable
 fun BrandMark(size: Dp = 42.dp) {
+    // 注意：不能引用 @mipmap/ic_launcher —— 在 API 26+ 它会解析为自适应图标 XML，
+    // painterResource 无法栅格化 AdaptiveIconDrawable，会在首页渲染时抛异常。
     Image(
-        painter = painterResource(id = R.mipmap.ic_launcher),
+        painter = painterResource(id = R.drawable.brand_mark),
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier
