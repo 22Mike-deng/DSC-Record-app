@@ -35,32 +35,19 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 - **备份**：全量导出为 JSON，导入前校验版本、结构与外键，单事务合并写入，失败整体回滚。
 - **细节**：编辑草稿自动保存（进程被杀后可恢复）、返回前提示未保存内容、深色模式跟随系统、长文本可复制可滚动。
 
-## 明确不做
-
-图片/视频文件的上传、下载与本地媒体库；应用内视频播放器；AIGC 内容生成或模型调用；用户账号、云同步与多设备同步；标签、收藏、日历、统计图表与回收站；iOS、桌面端与 Web 端。
-
 ## 页面结构
 
 底部导航四个一级入口：**首页**（最近记录、创作库统计、搜索入口）、**图片/视频**（页内切换类型，图片双列网格、视频列表）、**分类**、**专辑**。二级页面包括新增/编辑、记录详情、分类或专辑下的记录集合、搜索、设置与备份。
 
 ---
 
-## 版本与产物路径
+## 版本与安装包
 
 | 项 | 值 |
 | --- | --- |
-| 当前版本标签 | `v1.0.0-alpha01` |
-| versionName / versionCode | `1.0.0` / `1` |
+| 版本 | `1.0.0`（versionCode `1`） |
 | 应用 ID | `com.lirecord.note` |
-| 最新 Debug APK | [`android/app/build/outputs/apk/debug/app-debug.apk`](android/app/build/outputs/apk/debug/app-debug.apk)（约 18 MB，可直接安装） |
-| Release APK | [`android/app/build/outputs/apk/release/app-release-unsigned.apk`](android/app/build/outputs/apk/release/app-release-unsigned.apk)（约 1.8 MB，未签名；该产物基于较早一次构建，分发前请用最新代码重新构建） |
-| 构建产物目录 | [`android/app/build/outputs/apk/`](android/app/build/outputs/apk/) |
-
-三点说明：
-
-1. **仓库不含二进制产物**。`build/` 已被 `.gitignore` 排除，克隆后需要按下节命令本地构建。上表的链接指向构建产物，**在本地仓库中可直接点开，在 GitHub 网页上会 404**；对外分享安装包请使用 GitHub Releases。
-2. **Release 包尚未签名**。正式分发需要配置 keystore，建议通过 GitHub Releases 附上签名后的 APK。
-3. **分发渠道**：[GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases)，发布时上传签名后的 APK 并附上版本说明。
+| 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/tag/DSC-Record-app) |
 
 ## 构建
 
