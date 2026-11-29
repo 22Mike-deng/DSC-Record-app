@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.lirecord.note.data.local.database.LiRecordDatabase
+import com.lirecord.note.domain.repository.BackupExporter
+
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
@@ -27,7 +29,7 @@ import java.time.Instant
 class JsonBackupRepository(
     private val context: Context,
     private val database: LiRecordDatabase,
-) {
+) : BackupExporter {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -35,9 +37,12 @@ class JsonBackupRepository(
         prettyPrint = true
     }
 
-    suspend fun exportTo(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun exportTo(
+        uri: Uri,
+        scope: BackupScope,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val bundle = buildBundle()
+            val bundle = buildBundle(scope)
             val text = json.encodeToString(BackupBundle.serializer(), bundle)
             val stream = context.contentResolver.openOutputStream(uri, "wt")
                 ?: throw BackupException("无法写入所选位置，请重新选择保存位置")
@@ -61,10 +66,40 @@ class JsonBackupRepository(
         }
     }
 
-    private suspend fun buildBundle(): BackupBundle {
-        val categories = database.categoryDao().getAllForBackup()
-        val albums = database.albumDao().getAllForBackup()
-        val records = database.recordDao().getAllForBackup()
+    /**
+     * 按范围组装备份内容。
+     *
+     * 子集导出只保留命中的记录，以及这些记录引用到的分类与专辑，
+     * 否则导入时会因为外键缺失被判定为结构错误。
+     */
+    private suspend fun buildBundle(scope: BackupScope): BackupBundle {
+        val allCategories = database.categoryDao().getAllForBackup()
+        val allAlbums = database.albumDao().getAllForBackup()
+        val allRecords = database.recordDao().getAllForBackup()
+
+        val records = when (scope) {
+            BackupScope.All -> allRecords
+            is BackupScope.SingleRecord -> allRecords.filter { it.id == scope.recordId }
+            is BackupScope.Category -> allRecords.filter { it.categoryId == scope.categoryId }
+            is BackupScope.Album -> allRecords.filter { it.albumId == scope.albumId }
+        }
+        if (scope != BackupScope.All && records.isEmpty()) {
+            throw BackupException("这个范围里没有可导出的记录")
+        }
+
+        val usedCategoryIds = records.mapNotNull { it.categoryId }.toSet()
+        val usedAlbumIds = records.mapNotNull { it.albumId }.toSet()
+        val categories = if (scope == BackupScope.All) {
+            allCategories
+        } else {
+            allCategories.filter { it.id in usedCategoryIds }
+        }
+        val albums = if (scope == BackupScope.All) {
+            allAlbums
+        } else {
+            allAlbums.filter { it.id in usedAlbumIds }
+        }
+
         return BackupBundle(
             formatVersion = BackupBundle.CURRENT_FORMAT_VERSION,
             exportedAt = Instant.now().toString(),

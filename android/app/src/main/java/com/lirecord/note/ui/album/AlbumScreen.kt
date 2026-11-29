@@ -13,7 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Delete
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -26,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lirecord.note.data.backup.BackupFileName
+import com.lirecord.note.data.backup.BackupScope
 import com.lirecord.note.domain.repository.AlbumWithCount
 import com.lirecord.note.ui.components.ActionSheet
 import com.lirecord.note.ui.components.AddRow
@@ -54,6 +59,14 @@ fun AlbumScreen(
 
     var sheetTarget by remember { mutableStateOf<AlbumWithCount?>(null) }
     var renameTarget by remember { mutableStateOf<AlbumWithCount?>(null) }
+    var pendingExportId by remember { mutableStateOf<Long?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val id = pendingExportId
+        if (uri != null && id != null) viewModel.exportTo(uri, id)
+        pendingExportId = null
+    }
     var deleteTarget by remember { mutableStateOf<AlbumWithCount?>(null) }
     var createOpen by remember { mutableStateOf(false) }
 
@@ -134,6 +147,20 @@ fun AlbumScreen(
                     label = "重命名",
                     icon = Icons.Filled.Edit,
                     onClick = { renameTarget = target },
+                ),
+                SheetAction(
+                    label = "导出备份",
+                    icon = Icons.Filled.FileDownload,
+                    onClick = {
+                        pendingExportId = target.album.id
+                        exportLauncher.launch(
+                            BackupFileName.suggest(
+                                scope = BackupScope.Album(target.album.id),
+                                label = target.album.name,
+                            ),
+                        )
+                        sheetTarget = null
+                    },
                 ),
                 SheetAction(
                     label = "删除",

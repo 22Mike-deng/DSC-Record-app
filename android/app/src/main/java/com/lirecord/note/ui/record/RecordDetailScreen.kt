@@ -3,6 +3,15 @@ package com.lirecord.note.ui.record
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.lirecord.note.data.backup.BackupFileName
+import com.lirecord.note.data.backup.BackupScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -90,6 +98,21 @@ fun RecordDetailScreen(
     var showActions by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showOpenLink by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+
+    // 视频记录进入详情页就开始解析，先把封面铺上，用户点播放时不用等。
+    LaunchedEffect(state.details?.record?.id, state.details?.record?.contentUrl) {
+        val record = state.details?.record ?: return@LaunchedEffect
+        if (record.type == com.lirecord.note.domain.model.RecordType.VIDEO) {
+            viewModel.requestPreview(record.contentUrl)
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.exportTo(uri)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -137,38 +160,63 @@ fun RecordDetailScreen(
                     .fillMaxWidth()
                     .height(300.dp),
             ) {
-                // 封面即预览入口：点一下按记录链接解析，图片看大图、视频直接播放。
-                val coverInteraction = remember { MutableInteractionSource() }
-                val coverPressed by coverInteraction.collectIsPressedAsState()
-                val coverScale by animateFloatAsState(
-                    targetValue = if (coverPressed) 0.985f else 1f,
-                    label = "recordCoverPressScale",
+                RecordCover(
+                    seed = record.id.toInt(),
+                    type = record.type,
+                    imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
+                        record.contentUrl
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 0.dp,
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
+
+                // 视频：先显示解析到的封面，点播放按钮就地播放，不弹窗。
+                if (record.type == com.lirecord.note.domain.model.RecordType.VIDEO) {
+                    val videoPreview = (previewState as? PreviewState.Ready)?.preview
+                    val poster = videoPreview?.coverUrl
+                    val playUrl = videoPreview?.playUrl
+
+                    if (poster != null && !playing) {
+                        AsyncImage(
+                            model = poster,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    when {
+                        playing && playUrl != null -> VideoPlayer(
+                            url = playUrl,
+                            posterUrl = poster,
+                            modifier = Modifier.fillMaxSize(),
+                            autoStart = true,
+                        )
+
+                        playUrl != null -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { playing = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(29.dp))
+                                    .background(Color(0xCC000000)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayCircle,
+                                    contentDescription = "播放",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
                         }
-                        .clickable(
-                            interactionSource = coverInteraction,
-                            indication = null,
-                            onClickLabel = "预览作品",
-                            onClick = { viewModel.requestPreview(record.contentUrl) },
-                        ),
-                ) {
-                    RecordCover(
-                        seed = record.id.toInt(),
-                        type = record.type,
-                        imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
-                            record.contentUrl
-                        } else {
-                            null
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        cornerRadius = 0.dp,
-                    )
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -374,6 +422,19 @@ fun RecordDetailScreen(
                     onClick = { onEdit(record.id) },
                 ),
                 SheetAction(
+                    label = "导出备份",
+                    icon = Icons.Filled.FileDownload,
+                    onClick = {
+                        showActions = false
+                        exportLauncher.launch(
+                            BackupFileName.suggest(
+                                scope = BackupScope.SingleRecord(record.id),
+                                label = record.title,
+                            ),
+                        )
+                    },
+                ),
+                SheetAction(
                     label = "删除",
                     icon = Icons.Filled.Delete,
                     destructive = true,
@@ -410,18 +471,10 @@ fun RecordDetailScreen(
         )
     }
 
-    // 预览弹窗与编辑页同一套组件，仅隐藏「用直链替换」这类写入动作。
-    if (previewState !is PreviewState.Hidden) {
-        LinkPreviewDialog(
-            state = previewState,
-            onDismiss = viewModel::dismissPreview,
-            onCopyLink = { link ->
-                clipboard.setText(AnnotatedString(link))
-                messenger.show("直链已复制到剪贴板")
-            },
-            onOpenBrowser = openLink,
-            showApplyAction = false,
-        )
+    // 预览改为页内播放/展示，不再弹窗；解析失败时只提示一句原因。
+    LaunchedEffect(previewState) {
+        val failed = previewState as? PreviewState.Failed ?: return@LaunchedEffect
+        messenger.show(failed.message)
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.data.backup.BackupScope
 import com.lirecord.note.data.backup.JsonBackupRepository
 import com.lirecord.note.ui.appContainer
 import kotlinx.coroutines.channels.Channel
@@ -35,7 +36,7 @@ class SettingsViewModel(
         if (_uiState.value.exporting) return
         _uiState.update { it.copy(exporting = true) }
         viewModelScope.launch {
-            backupRepository.exportTo(uri)
+            backupRepository.exportTo(uri, BackupScope.All)
                 .onSuccess { _messages.send("备份已保存到所选位置") }
                 .onFailure { _messages.send(it.message ?: "导出失败，请重试") }
             _uiState.update { it.copy(exporting = false) }

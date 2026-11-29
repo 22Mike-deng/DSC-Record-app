@@ -357,12 +357,13 @@ fun LinkPreviewDialog(
 }
 
 @Composable
-private fun VideoPlayer(
+internal fun VideoPlayer(
     url: String,
     posterUrl: String?,
     modifier: Modifier = Modifier,
+    autoStart: Boolean = false,
 ) {
-    var playing by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(autoStart) }
 
     Box(modifier = modifier) {
         if (playing) {

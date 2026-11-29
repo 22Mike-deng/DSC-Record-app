@@ -20,6 +20,16 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.6",
+            date = "2026-11-29",
+            highlights = listOf(
+                "模型设置新增「测试连接」，保存前先验证配置是否可用",
+                "详情页视频改为页内直接播放，进入页面即预加载封面",
+                "分类与专辑选择改用居中弹窗，矮屏机型不再被底部遮挡",
+                "记录、分类、专辑的操作菜单新增「导出备份」，按范围导出",
+            ),
+        ),
+        AppRelease(
             version = "1.0.5",
             date = "2026-11-29",
             highlights = listOf(

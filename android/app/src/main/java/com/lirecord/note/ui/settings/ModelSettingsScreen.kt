@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +25,7 @@ import com.lirecord.note.ui.components.InlineNote
 import com.lirecord.note.ui.components.LiTextField
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.PrimaryButton
+import com.lirecord.note.ui.components.SecondaryButton
 import com.lirecord.note.ui.theme.LocalLiColors
 
 /**
@@ -91,6 +94,29 @@ fun ModelSettingsScreen(
                 text = "模型只做一件事：读取你填写的提示词，总结成一条标题。作品内容不会被上传，" +
                     "只有提示词文本会发送到你配置的服务商。",
             )
+
+            val testState by viewModel.test.collectAsStateWithLifecycle()
+
+            SecondaryButton(
+                text = if (testState is ModelTestState.Testing) "正在测试…" else "测试连接",
+                onClick = viewModel::testConnection,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            val currentTest = testState
+            when (currentTest) {
+                is ModelTestState.Success -> InlineNote(
+                    icon = Icons.Filled.CheckCircle,
+                    text = "连接正常，示例标题：${currentTest.sampleTitle}",
+                )
+
+                is ModelTestState.Failed -> InlineNote(
+                    icon = Icons.Filled.ErrorOutline,
+                    text = currentTest.message,
+                )
+
+                else -> Unit
+            }
 
             PrimaryButton(
                 text = "保存设置",

@@ -20,6 +20,22 @@ data class BackupBundle(
     }
 }
 
+/**
+ * 导出范围：整库、单条记录、某个分类、某个专辑。
+ *
+ * 子集导出仍会带上记录引用到的分类与专辑，保证导入时外键完整。
+ */
+sealed interface BackupScope {
+
+    data object All : BackupScope
+
+    data class SingleRecord(val recordId: Long) : BackupScope
+
+    data class Category(val categoryId: Long) : BackupScope
+
+    data class Album(val albumId: Long) : BackupScope
+}
+
 @Serializable
 data class BackupCategory(
     val id: Long,

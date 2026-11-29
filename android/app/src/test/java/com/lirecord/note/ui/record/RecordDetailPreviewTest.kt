@@ -1,9 +1,12 @@
 package com.lirecord.note.ui.record
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.lirecord.note.data.backup.BackupScope
 import com.lirecord.note.data.link.LinkPreviewRepository
+import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.domain.model.RecordCounts
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.model.RecordInput
@@ -47,6 +50,10 @@ class RecordDetailPreviewTest {
             recordId = 1L,
             recordRepository = StubRecordRepository,
             linkPreviewRepository = LinkPreviewRepository(OkHttpClient()),
+            backupRepository = object : BackupExporter {
+                override suspend fun exportTo(uri: Uri, scope: BackupScope): Result<Unit> =
+                    Result.success(Unit)
+            },
         )
     }
 

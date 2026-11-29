@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.data.backup.BackupScope
+import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.domain.repository.AlbumRepository
 import com.lirecord.note.domain.repository.AlbumWithCount
 import com.lirecord.note.domain.repository.DeleteAlbumResult
@@ -24,6 +26,7 @@ data class AlbumUiState(
 
 class AlbumViewModel(
     private val albumRepository: AlbumRepository,
+    private val backupRepository: BackupExporter,
 ) : ViewModel() {
 
     val uiState: StateFlow<AlbumUiState> = albumRepository.observeAlbums()
@@ -68,9 +71,21 @@ class AlbumViewModel(
         }
     }
 
+    /** 只导出该专辑下的记录（含记录引用到的分类与专辑）。 */
+    fun exportTo(uri: android.net.Uri, albumId: Long) {
+        viewModelScope.launch {
+            backupRepository.exportTo(uri, BackupScope.Album(albumId))
+                .onSuccess { _messages.send("已导出该专辑的备份") }
+                .onFailure { _messages.send(it.message ?: "导出失败，请重试") }
+        }
+    }
+
     companion object {
         val Factory = viewModelFactory {
-            initializer { AlbumViewModel(appContainer().albumRepository) }
+            initializer {
+                val container = appContainer()
+                AlbumViewModel(container.albumRepository, container.backupRepository)
+            }
         }
     }
 }

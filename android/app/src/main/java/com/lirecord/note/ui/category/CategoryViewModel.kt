@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.data.backup.BackupScope
+import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.domain.repository.CategoryRepository
 import com.lirecord.note.domain.repository.CategoryWithCount
 import com.lirecord.note.domain.repository.DeleteCategoryResult
@@ -24,6 +26,7 @@ data class CategoryUiState(
 
 class CategoryViewModel(
     private val categoryRepository: CategoryRepository,
+    private val backupRepository: BackupExporter,
 ) : ViewModel() {
 
     val uiState: StateFlow<CategoryUiState> = categoryRepository.observeCategories()
@@ -70,9 +73,21 @@ class CategoryViewModel(
         }
     }
 
+    /** 只导出该分类下的记录（含记录引用到的分类与专辑）。 */
+    fun exportTo(uri: android.net.Uri, categoryId: Long) {
+        viewModelScope.launch {
+            backupRepository.exportTo(uri, BackupScope.Category(categoryId))
+                .onSuccess { _messages.send("已导出该分类的备份") }
+                .onFailure { _messages.send(it.message ?: "导出失败，请重试") }
+        }
+    }
+
     companion object {
         val Factory = viewModelFactory {
-            initializer { CategoryViewModel(appContainer().categoryRepository) }
+            initializer {
+                val container = appContainer()
+                CategoryViewModel(container.categoryRepository, container.backupRepository)
+            }
         }
     }
 }

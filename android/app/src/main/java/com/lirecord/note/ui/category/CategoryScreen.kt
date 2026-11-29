@@ -1,5 +1,7 @@
 package com.lirecord.note.ui.category
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
@@ -27,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lirecord.note.data.backup.BackupFileName
+import com.lirecord.note.data.backup.BackupScope
 import com.lirecord.note.domain.repository.CategoryWithCount
 import com.lirecord.note.ui.components.ActionSheet
 import com.lirecord.note.ui.components.AddRow
@@ -54,6 +59,14 @@ fun CategoryScreen(
 
     var sheetTarget by remember { mutableStateOf<CategoryWithCount?>(null) }
     var renameTarget by remember { mutableStateOf<CategoryWithCount?>(null) }
+    var pendingExportId by remember { mutableStateOf<Long?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val id = pendingExportId
+        if (uri != null && id != null) viewModel.exportTo(uri, id)
+        pendingExportId = null
+    }
     var deleteTarget by remember { mutableStateOf<CategoryWithCount?>(null) }
     var createOpen by remember { mutableStateOf(false) }
 
@@ -129,6 +142,20 @@ fun CategoryScreen(
                     label = "重命名",
                     icon = Icons.Filled.Edit,
                     onClick = { renameTarget = target },
+                ),
+                SheetAction(
+                    label = "导出备份",
+                    icon = Icons.Filled.FileDownload,
+                    onClick = {
+                        pendingExportId = target.category.id
+                        exportLauncher.launch(
+                            BackupFileName.suggest(
+                                scope = BackupScope.Category(target.category.id),
+                                label = target.category.name,
+                            ),
+                        )
+                        sheetTarget = null
+                    },
                 ),
                 SheetAction(
                     label = "删除",

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lirecord.note.data.backup.BackupScope
+import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.repository.RecordRepository
@@ -40,6 +42,7 @@ class RecordDetailViewModel(
     private val recordId: Long,
     private val recordRepository: RecordRepository,
     private val linkPreviewRepository: LinkPreviewRepository,
+    private val backupRepository: BackupExporter,
 ) : ViewModel() {
 
     val uiState: StateFlow<RecordDetailUiState> = recordRepository.observeRecord(recordId)
@@ -106,6 +109,15 @@ class RecordDetailViewModel(
         super.onCleared()
     }
 
+    /** 只导出这一条记录（含它引用到的分类与专辑）。 */
+    fun exportTo(uri: android.net.Uri) {
+        viewModelScope.launch {
+            backupRepository.exportTo(uri, BackupScope.SingleRecord(recordId))
+                .onSuccess { _events.send(DetailEvent.Message("已导出这条记录的备份")) }
+                .onFailure { _events.send(DetailEvent.Message(it.message ?: "导出失败，请重试")) }
+        }
+    }
+
     companion object {
         fun factory(recordId: Long) = viewModelFactory {
             initializer {
@@ -114,6 +126,7 @@ class RecordDetailViewModel(
                     recordId = recordId,
                     recordRepository = container.recordRepository,
                     linkPreviewRepository = container.linkPreviewRepository,
+                    backupRepository = container.backupRepository,
                 )
             }
         }
