@@ -6,6 +6,7 @@ import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
+import com.lirecord.note.data.local.datastore.SearchHistoryStore
 import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.data.repository.OfflineAlbumRepository
 import com.lirecord.note.data.repository.OfflineCategoryRepository
@@ -30,6 +31,9 @@ class AppContainer(context: Context) {
     val albumRepository: AlbumRepository = OfflineAlbumRepository(database)
     val backupRepository = JsonBackupRepository(appContext, database)
     val draftStore = DraftStore(appContext)
+
+    /** 最近搜索词，独立 DataStore 文件（lirecord_search_history）。 */
+    val searchHistoryStore = SearchHistoryStore(appContext)
 
     /** 预览解析用的 HTTP 客户端，超时收紧，避免用户等太久。 */
     private val httpClient = OkHttpClient.Builder()

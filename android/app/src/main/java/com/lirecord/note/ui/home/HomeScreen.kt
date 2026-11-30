@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import com.lirecord.note.ui.components.RecordMosaicCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -211,6 +213,13 @@ private fun LibraryCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
+            // 整卡可点：切换展开/收起。indication 置空，避免水波纹盖住渐变底色；
+            // 内部「展开/收起」按钮与快捷入口自己消费点击，不会重复触发。
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggle,
+            )
             .background(
                 Brush.linearGradient(
                     listOf(Color(0xFF7B6BFF), Color(0xFF5B4DE0)),

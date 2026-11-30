@@ -20,6 +20,18 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.9",
+            date = "2026-12-01",
+            highlights = listOf(
+                "编辑页的附加图片有了缩略图，填入链接就能确认是哪一张",
+                "首页卡片按作品真实比例显示，视频统一为 3:4 竖版封面",
+                "创作库卡片整卡可点，点卡片任意位置即可展开或收起",
+                "搜索记录新增最近搜索与历史词建议，搜过的词不用再打一遍",
+                "分类与专辑合并为一页，用分段切换，各自的新建与整理保持不变",
+                "新增词云库与工具页，为后续的图片处理和词云生成预留入口",
+            ),
+        ),
+        AppRelease(
             version = "1.0.8",
             date = "2026-11-30",
             highlights = listOf(

@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -56,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.lirecord.note.data.link.LinkUrl
 import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.components.AddRow
@@ -221,13 +224,14 @@ fun RecordEditorScreen(
                 Spacer(Modifier.height(8.dp))
                 state.imageUrls.forEachIndexed { index, url ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExtraImageThumbnail(url = url)
+                        Spacer(Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f)) {
                             LiTextField(
                                 value = url,
                                 onValueChange = { viewModel.onImageUrlChange(index, it) },
                                 placeholder = "第 ${index + 2} 张图片链接",
                                 maxLength = 2048,
-                                leadingIcon = Icons.Filled.Image,
                             )
                         }
                         LiIconButton(
@@ -449,6 +453,42 @@ fun RecordEditorScreen(
             },
             onDismiss = { showDiscard = false },
         )
+    }
+}
+
+/**
+ * 附加图片的缩略图：48dp 圆角方块，位于输入框左侧。
+ *
+ * URL 为空或不是 http(s) 链接时只显示底色块 + 图标，不留白；
+ * 加载失败时 Coil 不绘制任何内容（不传 error painter），底色块自然成为占位。
+ */
+@Composable
+private fun ExtraImageThumbnail(url: String) {
+    val colors = LocalLiColors.current
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.soft)
+            .border(1.dp, colors.line, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Image,
+            contentDescription = null,
+            tint = colors.textFaint,
+            modifier = Modifier.size(16.dp),
+        )
+        if (LinkUrl.isHttp(url)) {
+            AsyncImage(
+                model = url.trim(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(10.dp)),
+            )
+        }
     }
 }
 

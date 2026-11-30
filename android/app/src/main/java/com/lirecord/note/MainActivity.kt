@@ -53,8 +53,9 @@ private fun LiRecordApp() {
 
     val showBottomBar = route == Routes.HOME ||
         route == Routes.RECORDS ||
-        route == Routes.CATEGORIES ||
-        route == Routes.ALBUMS
+        route == Routes.LIBRARY ||
+        route == Routes.WORD_CLOUD ||
+        route == Routes.TOOLS
 
     Scaffold(
         containerColor = colors.background,

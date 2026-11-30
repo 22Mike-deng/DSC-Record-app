@@ -75,6 +75,22 @@ fun RecordCover(
     }
 }
 
+/**
+ * 只画由种子决定的生成式封面，不含任何网络图片。
+ *
+ * 首页瀑布流卡片在真实图片之上叠这一层作为占位，加载中或加载失败时也不会留白。
+ */
+@Composable
+fun GenerativeCover(seed: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(Color(0xFF151C39)),
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            paintGenerativeCover(seed)
+        }
+    }
+}
+
 @Composable
 fun TypeBadge(type: RecordType, modifier: Modifier = Modifier) {
     val isImage = type == RecordType.IMAGE

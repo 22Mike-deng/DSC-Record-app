@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -74,6 +75,7 @@ fun SearchField(
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
     onClear: (() -> Unit)? = null,
+    onSearch: (() -> Unit)? = null,
 ) {
     val colors = LocalLiColors.current
     val focusRequester = remember { FocusRequester() }
@@ -109,6 +111,10 @@ fun SearchField(
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            // 键盘上的「搜索」键只在真正提交时触发，用于写入搜索历史。
+            keyboardActions = KeyboardActions(
+                onSearch = { onSearch?.invoke() },
+            ),
             decorationBox = { innerTextField ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {

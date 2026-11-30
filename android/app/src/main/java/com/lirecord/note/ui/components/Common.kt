@@ -206,8 +206,7 @@ fun SectionHeading(
 }
 
 @Composable
-fun CountBadge(count: Int, modifier: Modifier = Modifier) {
-    val colors = LocalLiColors.current
+fun CountBadge(count: Int, modifier: Modifier = Modifier) {    val colors = LocalLiColors.current
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -395,5 +394,106 @@ fun LiTextField(
                 color = if (error != null) colors.danger else colors.textFaint,
             )
         }
+    }
+}
+
+/**
+ * 通用分段控件：软底色容器 + 白色选中块，[TypeSwitchRow] 与分类专辑页共用同一视觉语言。
+ *
+ * 与 [TypeSwitchRow] 的区别是标签与数量都开放给调用方，选中态用下标表达。
+ */
+@Composable
+fun SegmentedTabRow(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLiColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.soft)
+            .padding(3.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val isSelected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isSelected) colors.surface else Color.Transparent)
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 占位空状态：居中图标 + 主文案 + 次文案，不含任何假按钮。
+ *
+ * 工具页、词云库页这类「还没上线」的页面复用同一套排版，保证视觉一致。
+ */
+@Composable
+fun PlaceholderState(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLiColors.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(colors.primarySoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+        )
     }
 }

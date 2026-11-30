@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -38,11 +39,15 @@ private data class TabItem(
     val icon: ImageVector,
 )
 
+/**
+ * 底部 5 个 Tab。文案一律不超过 4 个字，保证 360dp 宽度下不换行。
+ */
 private val tabs = listOf(
     TabItem(Routes.HOME, "首页", Icons.Filled.Home),
-    TabItem(Routes.RECORDS, "图片/视频", Icons.Filled.PhotoLibrary),
-    TabItem(Routes.CATEGORIES, "分类", Icons.Filled.Folder),
-    TabItem(Routes.ALBUMS, "专辑", Icons.Filled.Album),
+    TabItem(Routes.RECORDS, "图片视频", Icons.Filled.PhotoLibrary),
+    TabItem(Routes.LIBRARY, "分类专辑", Icons.Filled.Folder),
+    TabItem(Routes.WORD_CLOUD, "词云库", Icons.Filled.Cloud),
+    TabItem(Routes.TOOLS, "工具", Icons.Filled.Build),
 )
 
 @Composable

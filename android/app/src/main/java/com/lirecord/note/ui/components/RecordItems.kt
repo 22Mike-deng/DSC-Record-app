@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
 import com.lirecord.note.R
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.model.RecordType
@@ -258,7 +261,12 @@ fun RecordRow(
 /**
  * 首页瀑布流卡片：只显示封面（多图时取首张），不显示标题与分类。
  *
- * 高度按记录 ID 派生固定的宽高比，同一记录每次渲染高度一致，滚动时不会跳动。
+ * 宽高比如实反映作品本身：
+ * - 图片记录用 Coil painter 的 intrinsicSize 换算真实比例，加载完成前/失败时回退 3:4；
+ * - 视频记录只存链接、拿不到元数据，统一按 3:4 竖版展示生成式封面与播放标识。
+ *
+ * 比例固定钳制在 [MIN_COVER_RATIO]..[MAX_COVER_RATIO]，超长图不会把卡片撑爆；
+ * 同一记录的比例是稳定的，不会随机跳动。
  */
 @Composable
 fun RecordMosaicCard(
@@ -266,34 +274,62 @@ fun RecordMosaicCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ratios = listOf(0.78f, 1f, 1.3f, 0.92f)
-    val ratio = ratios[(details.record.id % ratios.size).toInt()]
-    val imageCount = details.record.allImageUrls.size
+    val record = details.record
+    val imageCount = record.allImageUrls.size
+    val coverUrl = record.allImageUrls.firstOrNull().orEmpty()
+    val hasImage = record.type == RecordType.IMAGE && coverUrl.isNotBlank()
+
+    // 只请求一次图片：painter 既用于取比例，也直接用于绘制，避免和 RecordCover 重复下载。
+    val painter = if (hasImage) {
+        rememberAsyncImagePainter(model = coverUrl)
+    } else {
+        null
+    }
+    // 读一下 state 订阅加载状态：加载成功后会触发重组，比例才能从 3:4 变成真实值。
+    val painterState = painter?.state
+    val ratio = if (painter != null && painterState is AsyncImagePainter.State.Success) {
+        coverAspectRatio(painter.intrinsicSize)
+    } else {
+        DEFAULT_COVER_RATIO
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
     ) {
-        RecordCover(
-            seed = details.record.id.toInt(),
-            type = details.record.type,
-            imageUrl = details.record.allImageUrls.firstOrNull(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(ratio),
-            cornerRadius = 16.dp,
-        )
+        if (painter != null) {
+            GenerativeCover(
+                seed = record.id.toInt(),
+                modifier = Modifier.matchParentSize(),
+            )
+            Image(
+                painter = painter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        } else {
+            // 视频（或没有图片链接的图片记录）走统一的封面组件，带播放标识。
+            RecordCover(
+                seed = record.id.toInt(),
+                type = record.type,
+                imageUrl = null,
+                modifier = Modifier.matchParentSize(),
+                cornerRadius = 16.dp,
+            )
+        }
 
         TypeBadge(
-            type = details.record.type,
+            type = record.type,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(8.dp),
         )
 
-        if (details.record.type == RecordType.IMAGE && imageCount > 1) {
+        if (record.type == RecordType.IMAGE && imageCount > 1) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -310,4 +346,27 @@ fun RecordMosaicCard(
             }
         }
     }
+}
+
+/** 图片加载完成前的兜底比例：3:4 竖版。 */
+private const val DEFAULT_COVER_RATIO = 3f / 4f
+
+/** 比例下限，防止竖长图把卡片拉到没有内容。 */
+private const val MIN_COVER_RATIO = 0.5f
+
+/** 比例上限，防止全景图把卡片压成一条线。 */
+private const val MAX_COVER_RATIO = 1.8f
+
+/**
+ * 由 painter 的固有尺寸换算宽高比。
+ *
+ * 尺寸未知（Size.Unspecified 的 NaN）、为 0 或非有限值时回退 [DEFAULT_COVER_RATIO]。
+ */
+private fun coverAspectRatio(size: Size): Float {
+    val width = size.width
+    val height = size.height
+    if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) {
+        return DEFAULT_COVER_RATIO
+    }
+    return (width / height).coerceIn(MIN_COVER_RATIO, MAX_COVER_RATIO)
 }

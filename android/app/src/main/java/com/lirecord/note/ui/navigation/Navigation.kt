@@ -10,25 +10,29 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.lirecord.note.LiRecordApplication
 import com.lirecord.note.domain.model.RecordType
-import com.lirecord.note.ui.album.AlbumScreen
-import com.lirecord.note.ui.category.CategoryScreen
 import com.lirecord.note.ui.collection.CollectionKind
 import com.lirecord.note.ui.collection.CollectionScreen
 import com.lirecord.note.ui.home.HomeScreen
+import com.lirecord.note.ui.library.CollectionLibraryScreen
 import com.lirecord.note.ui.record.RecordDetailScreen
 import com.lirecord.note.ui.record.RecordEditorScreen
 import com.lirecord.note.ui.record.RecordListScreen
 import com.lirecord.note.ui.search.SearchScreen
 import com.lirecord.note.ui.settings.ModelSettingsScreen
 import com.lirecord.note.ui.settings.SettingsScreen
+import com.lirecord.note.ui.tools.ToolsScreen
+import com.lirecord.note.ui.wordcloud.WordCloudScreen
 
 object Routes {
     const val HOME = "home"
 
     /** 图片与视频共用同一个页面，类型在页内切换，不再走导航参数。 */
     const val RECORDS = "records"
-    const val CATEGORIES = "categories"
-    const val ALBUMS = "albums"
+
+    /** 分类与专辑合并为一页，页内用分段控件切换。 */
+    const val LIBRARY = "library"
+    const val WORD_CLOUD = "wordcloud"
+    const val TOOLS = "tools"
     const val EDITOR = "editor?type={type}&recordId={recordId}"
     const val DETAIL = "detail/{recordId}"
     const val COLLECTION = "collection/{kind}/{id}"
@@ -117,20 +121,23 @@ fun LiRecordNavHost(navController: NavHostController) {
             )
         }
 
-        composable(Routes.CATEGORIES) {
-            CategoryScreen(
-                onOpenCollection = { id ->
+        composable(Routes.LIBRARY) {
+            CollectionLibraryScreen(
+                onOpenCategory = { id ->
                     navController.navigate(Routes.collection(CollectionKind.CATEGORY, id))
+                },
+                onOpenAlbum = { id ->
+                    navController.navigate(Routes.collection(CollectionKind.ALBUM, id))
                 },
             )
         }
 
-        composable(Routes.ALBUMS) {
-            AlbumScreen(
-                onOpenCollection = { id ->
-                    navController.navigate(Routes.collection(CollectionKind.ALBUM, id))
-                },
-            )
+        composable(Routes.WORD_CLOUD) {
+            WordCloudScreen()
+        }
+
+        composable(Routes.TOOLS) {
+            ToolsScreen()
         }
 
         composable(
