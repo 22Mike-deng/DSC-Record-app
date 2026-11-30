@@ -91,6 +91,7 @@ fun RecordEditorScreen(
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val previewState by viewModel.preview.collectAsStateWithLifecycle()
+    val previewExtraIndex by viewModel.previewExtraIndex.collectAsStateWithLifecycle()
     val titleSuggestion by viewModel.titleSuggestion.collectAsStateWithLifecycle()
     val messenger = LocalMessenger.current
     val context = LocalContext.current
@@ -203,7 +204,7 @@ fun RecordEditorScreen(
                 LinkPreviewBar(
                     type = state.type,
                     url = state.contentUrl,
-                    onClick = viewModel::requestPreview,
+                    onClick = { viewModel.requestPreview() },
                 )
             }
             if (state.type == RecordType.IMAGE) {
@@ -224,7 +225,10 @@ fun RecordEditorScreen(
                 Spacer(Modifier.height(8.dp))
                 state.imageUrls.forEachIndexed { index, url ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExtraImageThumbnail(url = url)
+                        ExtraImageThumbnail(
+                            url = url,
+                            onClick = { viewModel.requestPreview(extraIndex = index) },
+                        )
                         Spacer(Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f)) {
                             LiTextField(
@@ -418,7 +422,13 @@ fun RecordEditorScreen(
             onOpenBrowser = {
                 try {
                     context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(state.contentUrl.trim())),
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse(
+                                previewExtraIndex?.let { state.imageUrls.getOrNull(it) }
+                                    ?: state.contentUrl.trim(),
+                            ),
+                        ),
                     )
                 } catch (error: ActivityNotFoundException) {
                     messenger.show("没有可以打开该链接的应用")
@@ -463,14 +473,15 @@ fun RecordEditorScreen(
  * 加载失败时 Coil 不绘制任何内容（不传 error painter），底色块自然成为占位。
  */
 @Composable
-private fun ExtraImageThumbnail(url: String) {
+private fun ExtraImageThumbnail(url: String, onClick: () -> Unit) {
     val colors = LocalLiColors.current
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.soft)
-            .border(1.dp, colors.line, RoundedCornerShape(10.dp)),
+            .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

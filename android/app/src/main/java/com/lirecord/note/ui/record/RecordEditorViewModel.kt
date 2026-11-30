@@ -107,6 +107,8 @@ class RecordEditorViewModel(
 
     private var previewJob: Job? = null
 
+    private val _previewExtraIndex = MutableStateFlow<Int?>(null)
+
     private val _titleSuggestion = MutableStateFlow<TitleSuggestionState>(TitleSuggestionState.Hidden)
     val titleSuggestion: StateFlow<TitleSuggestionState> = _titleSuggestion.asStateFlow()
 
@@ -347,12 +349,23 @@ class RecordEditorViewModel(
         _titleSuggestion.value = TitleSuggestionState.Hidden
     }
 
-    /** 展开预览：按当前输入解析可播放/可展示的媒体地址。 */    fun requestPreview() {
-        val url = _uiState.value.contentUrl.trim()
+    /**
+     * 展开预览：按当前输入解析可播放/可展示的媒体地址。
+     *
+     * @param extraIndex 非空时预览"其他图片"里第 index 条，替换直链也只会写回那一条。
+     */
+    fun requestPreview(extraIndex: Int? = null) {
+        val state = _uiState.value
+        val url = if (extraIndex == null) {
+            state.contentUrl.trim()
+        } else {
+            state.imageUrls.getOrNull(extraIndex)?.trim().orEmpty()
+        }
         if (url.isEmpty()) {
             _events.trySend(EditorEvent.Message("请先填写链接"))
             return
         }
+        _previewExtraIndex.value = extraIndex
         previewJob?.cancel()
         _preview.value = PreviewState.Loading
         previewJob = viewModelScope.launch {
@@ -367,14 +380,24 @@ class RecordEditorViewModel(
     fun dismissPreview() {
         previewJob?.cancel()
         _preview.value = PreviewState.Hidden
+        _previewExtraIndex.value = null
     }
 
     /** 用解析出的直链替换输入框内容，由用户主动选择。 */
     fun applyResolvedUrl(resolvedUrl: String) {
-        mutate { it.copy(contentUrl = resolvedUrl) }
+        val extraIndex = _previewExtraIndex.value
+        if (extraIndex == null) {
+            mutate { it.copy(contentUrl = resolvedUrl) }
+            _events.trySend(EditorEvent.Message("已替换为解析后的直链"))
+        } else {
+            onImageUrlChange(extraIndex, resolvedUrl)
+            _events.trySend(EditorEvent.Message("已替换第 ${extraIndex + 2} 张的直链"))
+        }
         dismissPreview()
-        _events.trySend(EditorEvent.Message("已替换为解析后的直链"))
     }
+
+    /** 当前正在预览"其他图片"的第几条；null 表示预览的是首图链接。 */
+    val previewExtraIndex: StateFlow<Int?> = _previewExtraIndex.asStateFlow()
 
     /** 用户明确放弃编辑：清除草稿，避免下次进入仍是旧输入。 */
     fun discard() {        draftJob?.cancel()

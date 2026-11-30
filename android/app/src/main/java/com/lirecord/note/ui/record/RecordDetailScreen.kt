@@ -10,11 +10,15 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.rememberAsyncImagePainter
 import coil.compose.AsyncImage
 import com.lirecord.note.data.backup.BackupFileName
 import com.lirecord.note.data.backup.BackupScope
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -157,50 +161,85 @@ fun RecordDetailScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
+            // 图片记录：高度跟随当前图片的真实比例（200~520dp 之间），Fit 显示不裁剪。
+            val isImageRecord = record.type == com.lirecord.note.domain.model.RecordType.IMAGE
+            val imageUrls = record.allImageUrls
+            val pagerState = rememberPagerState(pageCount = { if (isImageRecord) imageUrls.size else 1 })
+            var imageRatios by remember(imageUrls) { mutableStateOf(emptyMap<Int, Float>()) }
+            val currentRatio = imageRatios[pagerState.currentPage] ?: 1.4f
+            val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+            val coverHeight = if (isImageRecord) {
+                (screenWidth / currentRatio).coerceIn(200.dp, 520.dp)
+            } else {
+                300.dp
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp),
+                    .height(coverHeight)
+                    .background(Color(0xFF0E1120)),
             ) {
-                if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE &&
-                    record.allImageUrls.size > 1
-                ) {
-                    // 多图记录：横向翻页查看，首页只展示首张。
-                    val pagerState = rememberPagerState(pageCount = { record.allImageUrls.size })
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        AsyncImage(
-                            model = record.allImageUrls[page],
-                            contentDescription = "第 ${page + 1} 张图片",
-                            contentScale = ContentScale.Crop,
+                if (isImageRecord) {
+                    if (imageUrls.size > 1) {
+                        HorizontalPager(
+                            state = pagerState,
                             modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(12.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xC7181B2A))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1} / ${record.allImageUrls.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                        ) { page ->
+                            val painter = rememberAsyncImagePainter(imageUrls[page])
+                            val painterState = painter.state
+                            LaunchedEffect(painterState) {
+                                if (painterState is coil.compose.AsyncImagePainter.State.Success) {
+                                    val size = painter.intrinsicSize
+                                    if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f) {
+                                        imageRatios = imageRatios + (page to size.width / size.height)
+                                    }
+                                }
+                            }
+                            Image(
+                                painter = painter,
+                                contentDescription = "第 ${page + 1} 张图片",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xC7181B2A))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${imageUrls.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                            )
+                        }
+                    } else {
+                        val painter = rememberAsyncImagePainter(imageUrls.firstOrNull())
+                        val painterState = painter.state
+                        LaunchedEffect(painterState) {
+                            if (painterState is coil.compose.AsyncImagePainter.State.Success) {
+                                val size = painter.intrinsicSize
+                                if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f) {
+                                    imageRatios = imageRatios + (0 to size.width / size.height)
+                                }
+                            }
+                        }
+                        Image(
+                            painter = painter,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 } else {
                     RecordCover(
                         seed = record.id.toInt(),
                         type = record.type,
-                        imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
-                            record.contentUrl
-                        } else {
-                            null
-                        },
+                        imageUrl = null,
                         modifier = Modifier.fillMaxSize(),
                         cornerRadius = 0.dp,
                     )
@@ -357,6 +396,23 @@ fun RecordDetailScreen(
                     typeLabel = "${record.type.displayName}作品链接",
                     onClick = { showOpenLink = true },
                 )
+
+                // 多图记录：首图之外的其他链接也要列出来，否则只会看到一条链接。
+                if (record.allImageUrls.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    record.allImageUrls.drop(1).forEachIndexed { index, extraUrl ->
+                        val position = index + 2
+                        ExtraLinkRow(
+                            label = "第 $position 张",
+                            url = extraUrl,
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(extraUrl))
+                                messenger.show("第 $position 张的链接已复制")
+                            },
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
 
                 Spacer(Modifier.height(22.dp))
                 SectionHeader(title = "生成提示词") {
@@ -629,5 +685,59 @@ private fun LinkCard(
             tint = colors.textFaint,
             modifier = Modifier.size(17.dp),
         )
+    }
+}
+
+/** 多图记录里"首图之外"的链接行：只做展示与复制，点击不跳转。 */
+@Composable
+private fun ExtraLinkRow(
+    label: String,
+    url: String,
+    onCopy: () -> Unit,
+) {
+    val colors = LocalLiColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.soft)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = url,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onCopy)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ContentCopy,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "复制",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.primary,
+            )
+        }
     }
 }

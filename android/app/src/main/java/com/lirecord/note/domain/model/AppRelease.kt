@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.10",
+            date = "2026-11-30",
+            highlights = listOf(
+                "详情页图片按原图比例显示，不再被裁切",
+                "详情页「作品链接」列出全部图片链接，可逐条复制",
+                "编辑页的其他图片缩略图可点开预览，并支持用直链替换",
+            ),
+        ),
+        AppRelease(
             version = "1.0.9",
             date = "2026-12-01",
             highlights = listOf(

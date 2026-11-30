@@ -24,7 +24,8 @@ releases/
 
 | 版本 | 日期 | 归档文件 | 大小 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| 1.0.9 | 2026-11-30 | `latest/DSC-Record-app-v1.0.9.apk` | 2.2 MB | `3b4e90de…` |
+| 1.0.10 | 2026-11-30 | `latest/DSC-Record-app-v1.0.10.apk` | 2.2 MB | `61d8243c…` |
+| 1.0.9 | 2026-11-30 | `history/DSC-Record-app-v1.0.9.apk` | 2.2 MB | `3b4e90de…` |
 | 1.0.8 | 2026-11-30 | `history/DSC-Record-app-v1.0.8.apk` | 2.2 MB | `25bda622…` |
 | 1.0.7 | 2026-11-29 | `history/DSC-Record-app-v1.0.7.apk` | 2.2 MB | `afb821d4…de328e1a` |
 | 1.0.6 | 2026-11-29 | `history/DSC-Record-app-v1.0.6.apk` | 2.2 MB | `a2327d1c…` |
