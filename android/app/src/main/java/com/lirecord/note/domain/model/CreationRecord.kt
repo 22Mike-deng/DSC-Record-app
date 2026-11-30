@@ -9,13 +9,23 @@ data class CreationRecord(
     val id: Long,
     val type: RecordType,
     val title: String,
+    /** 首图 / 视频页链接；图片记录多图时这里存第一张。 */
     val contentUrl: String,
+    /** 首图之外的其他图片，最多 [MAX_IMAGES] - 1 张。视频记录恒为空。 */
+    val imageUrls: List<String> = emptyList(),
     val prompt: String,
     val categoryId: Long,
     val albumId: Long?,
     val createdAt: Instant,
     val updatedAt: Instant,
-)
+) {
+    /** 一条记录的全部图片：首图在前。视频记录只含 contentUrl。 */
+    val allImageUrls: List<String>
+        get() = listOf(contentUrl) + imageUrls
+}
+
+/** 单条图片记录的图片数量上限。 */
+const val MAX_IMAGES = 5
 
 /**
  * 记录 + 分类/专辑名称，用于列表与详情展示。
@@ -36,6 +46,8 @@ data class RecordInput(
     val prompt: String,
     val categoryId: Long?,
     val albumId: Long?,
+    /** 首图之外的图片，仅图片类型有效。 */
+    val imageUrls: List<String> = emptyList(),
 )
 
 /**

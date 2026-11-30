@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -55,8 +56,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.ui.components.AddRow
 import com.lirecord.note.ui.components.ConfirmDialog
+import com.lirecord.note.ui.components.LiIconButton
 import com.lirecord.note.ui.components.LiTextField
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
@@ -198,6 +202,54 @@ fun RecordEditorScreen(
                     url = state.contentUrl,
                     onClick = viewModel::requestPreview,
                 )
+            }
+            if (state.type == RecordType.IMAGE) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "其他图片（可选）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textPrimary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${state.imageUrls.size + 1} / $MAX_IMAGES",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textFaint,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                state.imageUrls.forEachIndexed { index, url ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            LiTextField(
+                                value = url,
+                                onValueChange = { viewModel.onImageUrlChange(index, it) },
+                                placeholder = "第 ${index + 2} 张图片链接",
+                                maxLength = 2048,
+                                leadingIcon = Icons.Filled.Image,
+                            )
+                        }
+                        LiIconButton(
+                            onClick = { viewModel.removeImageSlot(index) },
+                            contentDescription = "移除第 ${index + 2} 张图片",
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = null,
+                                tint = colors.textFaint,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (state.imageUrls.size < MAX_IMAGES - 1) {
+                    AddRow(
+                        text = "添加一张图片",
+                        onClick = viewModel::addImageSlot,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
 

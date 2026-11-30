@@ -254,3 +254,60 @@ fun RecordRow(
         )
     }
 }
+
+/**
+ * 首页瀑布流卡片：只显示封面（多图时取首张），不显示标题与分类。
+ *
+ * 高度按记录 ID 派生固定的宽高比，同一记录每次渲染高度一致，滚动时不会跳动。
+ */
+@Composable
+fun RecordMosaicCard(
+    details: RecordDetails,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ratios = listOf(0.78f, 1f, 1.3f, 0.92f)
+    val ratio = ratios[(details.record.id % ratios.size).toInt()]
+    val imageCount = details.record.allImageUrls.size
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        RecordCover(
+            seed = details.record.id.toInt(),
+            type = details.record.type,
+            imageUrl = details.record.allImageUrls.firstOrNull(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio),
+            cornerRadius = 16.dp,
+        )
+
+        TypeBadge(
+            type = details.record.type,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp),
+        )
+
+        if (details.record.type == RecordType.IMAGE && imageCount > 1) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xC7181B2A))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = "$imageCount 图",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                )
+            }
+        }
+    }
+}

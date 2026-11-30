@@ -1,6 +1,8 @@
 package com.lirecord.note.domain.validation
 
+import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordInput
+import com.lirecord.note.domain.model.RecordType
 
 /**
  * 字段级校验结果，[null] 表示该字段通过。
@@ -43,6 +45,19 @@ object RecordValidator {
         val url = input.contentUrl.trim()
         val prompt = input.prompt.trim()
 
+        val extraImages = if (input.type == RecordType.IMAGE) {
+            input.imageUrls.map { it.trim() }.filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        val imagesError = when {
+            extraImages.size + 1 > MAX_IMAGES -> "最多只能添加 $MAX_IMAGES 张图片"
+            extraImages.any { it.length > URL_MAX } -> "图片链接不能超过 $URL_MAX 个字符"
+            extraImages.any { !isValidHttpUrl(it) } -> "请为每张图片填写有效的 HTTP 或 HTTPS 链接"
+            extraImages.any { it == url } -> "图片链接不能与首图重复"
+            else -> null
+        }
+
         return RecordValidationErrors(
             title = when {
                 title.isEmpty() -> "请输入标题"
@@ -53,6 +68,7 @@ object RecordValidator {
                 url.isEmpty() -> "请输入链接"
                 url.length > URL_MAX -> "链接不能超过 $URL_MAX 个字符"
                 !isValidHttpUrl(url) -> "请输入有效的 HTTP 或 HTTPS 链接"
+                imagesError != null -> imagesError
                 else -> null
             },
             prompt = when {

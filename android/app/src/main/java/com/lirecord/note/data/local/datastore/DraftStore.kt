@@ -17,6 +17,7 @@ data class DraftPayload(
     val type: String = RecordType.IMAGE.name,
     val title: String = "",
     val contentUrl: String = "",
+    val imageUrls: List<String> = emptyList(),
     val prompt: String = "",
     val categoryId: Long? = null,
     val albumId: Long? = null,

@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.8",
+            date = "2026-11-30",
+            highlights = listOf(
+                "一条图片记录可保存最多 5 张图片，详情页左右翻看",
+                "首页最近记录改为瀑布流，卡片只显示封面",
+                "创作库卡片默认收起，点「展开」查看统计与快捷记录入口",
+            ),
+        ),
+        AppRelease(
             version = "1.0.7",
             date = "2026-11-29",
             highlights = listOf(

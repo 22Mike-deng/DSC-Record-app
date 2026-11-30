@@ -10,6 +10,7 @@ import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
 import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.domain.model.MediaPreview
+import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.domain.repository.AlbumRepository
@@ -35,6 +36,7 @@ data class EditorUiState(
     val type: RecordType = RecordType.IMAGE,
     val title: String = "",
     val contentUrl: String = "",
+    val imageUrls: List<String> = emptyList(),
     val prompt: String = "",
     val categoryId: Long? = null,
     val albumId: Long? = null,
@@ -163,6 +165,7 @@ class RecordEditorViewModel(
                     type = record.type.name,
                     title = record.title,
                     contentUrl = record.contentUrl,
+                    imageUrls = record.imageUrls,
                     prompt = record.prompt,
                     categoryId = record.categoryId,
                     albumId = record.albumId,
@@ -172,6 +175,7 @@ class RecordEditorViewModel(
                         type = record.type,
                         title = source.title,
                         contentUrl = source.contentUrl,
+                        imageUrls = source.imageUrls,
                         prompt = source.prompt,
                         categoryId = source.categoryId ?: record.categoryId,
                         albumId = source.albumId,
@@ -187,6 +191,7 @@ class RecordEditorViewModel(
                     it.copy(
                         title = draft?.title.orEmpty(),
                         contentUrl = draft?.contentUrl.orEmpty(),
+                        imageUrls = draft?.imageUrls.orEmpty(),
                         prompt = draft?.prompt.orEmpty(),
                         categoryId = draft?.categoryId,
                         albumId = draft?.albumId,
@@ -205,6 +210,33 @@ class RecordEditorViewModel(
     fun onTitleChange(value: String) = mutate { it.copy(title = value) }
 
     fun onUrlChange(value: String) = mutate { it.copy(contentUrl = value) }
+
+    /** 图片记录：新增一个空位（首图之外最多 4 个）。 */
+    fun addImageSlot() = mutate { state ->
+        if (state.imageUrls.size >= MAX_IMAGES - 1) {
+            state
+        } else {
+            state.copy(imageUrls = state.imageUrls + "")
+        }
+    }
+
+    fun onImageUrlChange(index: Int, value: String) = mutate { state ->
+        if (index !in state.imageUrls.indices) {
+            state
+        } else {
+            state.copy(
+                imageUrls = state.imageUrls.toMutableList().also { it[index] = value },
+            )
+        }
+    }
+
+    fun removeImageSlot(index: Int) = mutate { state ->
+        if (index !in state.imageUrls.indices) {
+            state
+        } else {
+            state.copy(imageUrls = state.imageUrls.filterIndexed { i, _ -> i != index })
+        }
+    }
 
     fun onPromptChange(value: String) = mutate { it.copy(prompt = value) }
 
@@ -369,6 +401,7 @@ class RecordEditorViewModel(
                     type = state.type.name,
                     title = state.title,
                     contentUrl = state.contentUrl,
+                    imageUrls = state.imageUrls.filter { it.isNotBlank() },
                     prompt = state.prompt,
                     categoryId = state.categoryId,
                     albumId = state.albumId,
@@ -401,6 +434,7 @@ private fun EditorUiState.toInput() = RecordInput(
     type = type,
     title = title,
     contentUrl = contentUrl,
+    imageUrls = imageUrls.filter { it.isNotBlank() },
     prompt = prompt,
     categoryId = categoryId,
     albumId = albumId,

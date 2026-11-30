@@ -58,6 +58,8 @@ data class BackupRecord(
     val recordType: String,
     val title: String,
     val contentUrl: String,
+    /** 首图之外的图片；旧版备份没有该字段，缺省为空即"只有一张图"。 */
+    val imageUrls: List<String> = emptyList(),
     val prompt: String,
     val categoryId: Long,
     val albumId: Long? = null,

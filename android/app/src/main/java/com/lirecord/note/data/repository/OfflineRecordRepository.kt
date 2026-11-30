@@ -1,8 +1,10 @@
 package com.lirecord.note.data.repository
 
+import com.lirecord.note.data.local.RecordImageUrls
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.entity.CreationRecordEntity
 import com.lirecord.note.data.local.toDomain
+import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordCounts
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.model.RecordInput
@@ -58,6 +60,7 @@ class OfflineRecordRepository(
                     recordType = prepared.type,
                     title = prepared.title,
                     contentUrl = prepared.contentUrl,
+                    imageUrls = RecordImageUrls.encode(prepared.imageUrls),
                     prompt = prepared.prompt,
                     categoryId = prepared.categoryId,
                     albumId = prepared.albumId,
@@ -83,6 +86,7 @@ class OfflineRecordRepository(
                     recordType = current.record.recordType,
                     title = prepared.title,
                     contentUrl = prepared.contentUrl,
+                    imageUrls = RecordImageUrls.encode(prepared.imageUrls),
                     prompt = prepared.prompt,
                     categoryId = prepared.categoryId,
                     albumId = prepared.albumId,
@@ -114,6 +118,15 @@ class OfflineRecordRepository(
             type = input.type,
             title = input.title.trim(),
             contentUrl = input.contentUrl.trim(),
+            imageUrls = if (input.type == RecordType.IMAGE) {
+                input.imageUrls
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(MAX_IMAGES - 1)
+            } else {
+                emptyList()
+            },
             prompt = input.prompt.trim(),
             categoryId = categoryId,
             albumId = albumId,
@@ -124,6 +137,7 @@ class OfflineRecordRepository(
         val type: RecordType,
         val title: String,
         val contentUrl: String,
+        val imageUrls: List<String>,
         val prompt: String,
         val categoryId: Long,
         val albumId: Long?,

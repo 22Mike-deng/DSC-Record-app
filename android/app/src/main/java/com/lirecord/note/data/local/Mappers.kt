@@ -35,6 +35,7 @@ fun CreationRecordEntity.toDomain(): CreationRecord = CreationRecord(
     type = recordType,
     title = title,
     contentUrl = contentUrl,
+    imageUrls = RecordImageUrls.decode(imageUrls),
     prompt = prompt,
     categoryId = categoryId,
     albumId = albumId,

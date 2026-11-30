@@ -43,6 +43,11 @@ data class CreationRecordEntity(
     @ColumnInfo(name = "record_type") val recordType: RecordType,
     val title: String,
     @ColumnInfo(name = "content_url") val contentUrl: String,
+    /**
+     * 首图之外的其他图片链接，JSON 数组字符串；空串表示只有一张图。
+     * 保留 [contentUrl] 作为首图，既有搜索、预览与列表逻辑无需改动。
+     */
+    @ColumnInfo(name = "image_urls", defaultValue = "") val imageUrls: String = "",
     val prompt: String,
     @ColumnInfo(name = "category_id") val categoryId: Long,
     @ColumnInfo(name = "album_id") val albumId: Long? = null,

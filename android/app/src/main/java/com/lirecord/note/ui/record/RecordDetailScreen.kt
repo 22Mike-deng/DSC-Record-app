@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PlayCircle
@@ -160,17 +162,49 @@ fun RecordDetailScreen(
                     .fillMaxWidth()
                     .height(300.dp),
             ) {
-                RecordCover(
-                    seed = record.id.toInt(),
-                    type = record.type,
-                    imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
-                        record.contentUrl
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    cornerRadius = 0.dp,
-                )
+                if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE &&
+                    record.allImageUrls.size > 1
+                ) {
+                    // 多图记录：横向翻页查看，首页只展示首张。
+                    val pagerState = rememberPagerState(pageCount = { record.allImageUrls.size })
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        AsyncImage(
+                            model = record.allImageUrls[page],
+                            contentDescription = "第 ${page + 1} 张图片",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xC7181B2A))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${record.allImageUrls.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                } else {
+                    RecordCover(
+                        seed = record.id.toInt(),
+                        type = record.type,
+                        imageUrl = if (record.type == com.lirecord.note.domain.model.RecordType.IMAGE) {
+                            record.contentUrl
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        cornerRadius = 0.dp,
+                    )
+                }
 
                 // 视频：先显示解析到的封面，点播放按钮就地播放，不弹窗。
                 if (record.type == com.lirecord.note.domain.model.RecordType.VIDEO) {

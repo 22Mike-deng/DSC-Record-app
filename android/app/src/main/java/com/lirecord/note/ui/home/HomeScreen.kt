@@ -1,6 +1,17 @@
 package com.lirecord.note.ui.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import com.lirecord.note.ui.components.RecordMosaicCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,72 +71,87 @@ fun HomeScreen(
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Column(
+    var libraryExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(2),
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalItemSpacing = 12.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BrandMark()
-            Spacer(Modifier.width(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "DSC-Record",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "让每一次灵感，都有迹可循",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
-            }
-            LiIconButton(onClick = onOpenSettings, contentDescription = "设置") {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                )
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandMark()
+                Spacer(Modifier.width(11.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "DSC-Record",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "让每一次灵感，都有迹可循",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+                LiIconButton(onClick = onOpenSettings, contentDescription = "设置") {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                    )
+                }
             }
         }
 
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(4.dp))
+        item(span = StaggeredGridItemSpan.FullLine) {
             SearchEntry(
                 placeholder = "搜索标题、链接或提示词",
                 onClick = onOpenSearch,
             )
-            Spacer(Modifier.height(16.dp))
+        }
+
+        item(span = StaggeredGridItemSpan.FullLine) {
             LibraryCard(
                 total = state.counts.total,
                 images = state.counts.images,
                 videos = state.counts.videos,
+                expanded = libraryExpanded,
+                onToggle = { libraryExpanded = !libraryExpanded },
                 onRecordImage = { onOpenEditor(RecordType.IMAGE) },
                 onRecordVideo = { onOpenEditor(RecordType.VIDEO) },
             )
-            Spacer(Modifier.height(22.dp))
+        }
+
+        item(span = StaggeredGridItemSpan.FullLine) {
             SectionHeading(
                 title = "最近记录",
                 actionLabel = "查看全部",
-                // 当前分段是“全部”时沿用作品页上次的类型，避免强行跳回图片
+                // 当前分段是"全部"时沿用作品页上次的类型，避免强行跳回图片
                 onAction = { onOpenRecords(state.activeType) },
             )
-            Spacer(Modifier.height(12.dp))
+        }
+
+        item(span = StaggeredGridItemSpan.FullLine) {
             SegmentedTypeRow(
                 selected = state.activeType,
                 onSelect = viewModel::selectType,
             )
-            Spacer(Modifier.height(14.dp))
+        }
 
-            if (state.recent.isEmpty() && state.loaded) {
+        if (state.recent.isEmpty() && state.loaded) {
+            item(span = StaggeredGridItemSpan.FullLine) {
                 EmptyState(
                     type = if (state.activeType == RecordType.VIDEO) RecordType.VIDEO else RecordType.IMAGE,
                     onAdd = {
@@ -134,44 +160,38 @@ fun HomeScreen(
                         )
                     },
                 )
-            } else {
-                state.recent.chunked(2).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        rowItems.forEach { details ->
-                            RecordGridCard(
-                                details = details,
-                                onClick = { onOpenRecord(details.record.id) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+            }
+        } else {
+            items(state.recent, key = { it.record.id }) { details ->
+                RecordMosaicCard(
+                    details = details,
+                    onClick = { onOpenRecord(details.record.id) },
+                )
+            }
+        }
+
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = colors.success,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "数据仅保存在此设备，不会上传",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textFaint,
+                    )
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    tint = colors.success,
-                    modifier = Modifier.size(13.dp),
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = "数据仅保存在此设备，不会上传",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textFaint,
-                )
-            }
-            Spacer(Modifier.height(26.dp))
         }
     }
 }
@@ -181,6 +201,8 @@ private fun LibraryCard(
     total: Int,
     images: Int,
     videos: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onRecordImage: () -> Unit,
     onRecordVideo: () -> Unit,
 ) {
@@ -244,28 +266,63 @@ private fun LibraryCard(
                         color = Color.White,
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.24f))
+                        .clickable(onClick = onToggle)
+                        .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (expanded) "收起" else "展开",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                    Icon(
+                        imageVector = if (expanded) {
+                            Icons.Filled.KeyboardArrowUp
+                        } else {
+                            Icons.Filled.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
 
-            Spacer(Modifier.height(18.dp))
-            Row {
-                LibraryStat(value = total.toString(), label = "全部记录", modifier = Modifier.weight(1f))
-                LibraryStat(value = images.toString(), label = "图片", modifier = Modifier.weight(1f))
-                LibraryStat(value = videos.toString(), label = "视频", modifier = Modifier.weight(1f))
-            }
+            if (expanded) {
+                Spacer(Modifier.height(18.dp))
+                Row {
+                    LibraryStat(value = total.toString(), label = "全部记录", modifier = Modifier.weight(1f))
+                    LibraryStat(value = images.toString(), label = "图片", modifier = Modifier.weight(1f))
+                    LibraryStat(value = videos.toString(), label = "视频", modifier = Modifier.weight(1f))
+                }
 
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(
-                    label = "记录图片",
-                    icon = Icons.Filled.Image,
-                    onClick = onRecordImage,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickAction(
-                    label = "记录视频",
-                    icon = Icons.Filled.Videocam,
-                    onClick = onRecordVideo,
-                    modifier = Modifier.weight(1f),
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction(
+                        label = "记录图片",
+                        icon = Icons.Filled.Image,
+                        onClick = onRecordImage,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickAction(
+                        label = "记录视频",
+                        icon = Icons.Filled.Videocam,
+                        onClick = onRecordVideo,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                // 收起态只留一行摘要，把首屏空间让给作品瀑布流。
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "共 $total 条 · 图片 $images · 视频 $videos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
                 )
             }
         }

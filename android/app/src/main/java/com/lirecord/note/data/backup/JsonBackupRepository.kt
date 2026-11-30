@@ -3,6 +3,7 @@ package com.lirecord.note.data.backup
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import com.lirecord.note.data.local.RecordImageUrls
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.domain.repository.BackupExporter
 
@@ -13,6 +14,7 @@ import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.domain.repository.ImportSummary
 import com.lirecord.note.domain.validation.NameValidator
 import com.lirecord.note.domain.validation.RecordValidator
+import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -115,6 +117,7 @@ class JsonBackupRepository(
                     recordType = it.recordType.name,
                     title = it.title,
                     contentUrl = it.contentUrl,
+                    imageUrls = RecordImageUrls.decode(it.imageUrls),
                     prompt = it.prompt,
                     categoryId = it.categoryId,
                     albumId = it.albumId,
@@ -227,10 +230,17 @@ class JsonBackupRepository(
                 } else {
                     database.recordDao().insert(
                         CreationRecordEntity(
-                            recordType = type,
-                            title = record.title.trim(),
-                            contentUrl = record.contentUrl.trim(),
-                            prompt = record.prompt.trim(),
+                        recordType = type,
+                        title = record.title.trim(),
+                        contentUrl = record.contentUrl.trim(),
+                        imageUrls = RecordImageUrls.encode(
+                            record.imageUrls
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
+                                .take(MAX_IMAGES - 1),
+                        ),
+                        prompt = record.prompt.trim(),
                             categoryId = categoryId,
                             albumId = albumId,
                             createdAt = record.createdAt,
