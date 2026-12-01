@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.12",
+            date = "2026-12-01",
+            highlights = listOf(
+                "新增工具页：小工具以 1:1 卡片导航，卡片图标可自定义",
+                "图片分割：九宫格、三列、方形、心形与自由 N×N，生成后确认再保存",
+                "图片压缩：JPEG / PNG / WebP 多格式，显示前后大小并可拖动扫描线对比",
+            ),
+        ),
+        AppRelease(
             version = "1.0.11",
             date = "2026-12-01",
             highlights = listOf(
