@@ -7,6 +7,7 @@ import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.KeywordCategoryStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
+import com.lirecord.note.data.local.datastore.ToolIconStore
 import com.lirecord.note.data.local.datastore.SearchHistoryStore
 import com.lirecord.note.data.keyword.KeywordAnalyzer
 import com.lirecord.note.data.model.TitleGenerator
@@ -62,6 +63,9 @@ class AppContainer(context: Context) {
     /** 标题优化模型的配置与调用。 */
     val modelConfigStore = ModelConfigStore(appContext)
     val titleGenerator = TitleGenerator(aiClient)
+
+    /** 工具卡片的自定义图标。 */
+    val toolIconStore = ToolIconStore(appContext)
 
     /** 词云库：关键词存取、备份与 AI 分析。 */
     val keywordRepository: KeywordRepository = OfflineKeywordRepository(appContext, database)

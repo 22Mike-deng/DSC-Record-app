@@ -507,7 +507,7 @@ private fun AiAnalysisDialog(
             Spacer(Modifier.height(12.dp))
 
             when (state) {
-                AnalysisState.Idle, AnalysisState.Running -> Row(
+                AnalysisState.Idle, is AnalysisState.Running -> Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -522,7 +522,11 @@ private fun AiAnalysisDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "正在分析，长提示词可能要等一会儿…",
+                            text = if (state.total > 1) {
+                                "正在分析第 ${state.step}/${state.total} 段…"
+                            } else {
+                                "正在分析…"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                         )

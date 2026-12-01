@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 /** AI 分析的三种状态。 */
 sealed interface AnalysisState {
     data object Idle : AnalysisState
-    data object Running : AnalysisState
+    data class Running(val step: Int = 0, val total: Int = 0) : AnalysisState
     data class Ready(val groups: List<AnalyzedGroup>) : AnalysisState
     data class Failed(val message: String) : AnalysisState
 }
@@ -223,10 +223,18 @@ class WordCloudViewModel(
         }
         val kinds = _uiState.value.aiKinds.toList()
         analysisJob?.cancel()
-        _uiState.update { it.copy(analysis = AnalysisState.Running) }
+        _uiState.update { it.copy(analysis = AnalysisState.Running()) }
         analysisJob = viewModelScope.launch {
             val config = modelConfigStore.current()
-            analyzer.analyze(config, prompt, kinds, customCategories)
+            analyzer.analyze(
+                config = config,
+                prompt = prompt,
+                kinds = kinds,
+                customCategories = customCategories,
+                onProgress = { step, total ->
+                    _uiState.update { it.copy(analysis = AnalysisState.Running(step, total)) }
+                },
+            )
                 .onSuccess { groups -> _uiState.update { it.copy(analysis = AnalysisState.Ready(groups)) } }
                 .onFailure { error ->
                     _uiState.update {

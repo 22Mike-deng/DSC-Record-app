@@ -40,22 +40,61 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    /**
+     * @param onProgress 分段进度回调：(当前段, 总段数)，用于界面提示。
+     */
     suspend fun analyze(
         config: ModelConfig,
         prompt: String,
         kinds: List<KeywordKind>,
         customCategories: Map<KeywordKind, List<KeywordCategory>> = emptyMap(),
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Result<List<AnalyzedGroup>> = withContext(Dispatchers.IO) {
         runCatching {
             if (!config.isReady) throw ModelException("尚未配置模型，请先到设置里填写 API Key")
             if (prompt.isBlank()) throw ModelException("请先粘贴要分析的提示词")
             if (kinds.isEmpty()) throw ModelException("请至少选择一个大类")
 
+            // 长提示词分段处理：一次塞几千字容易既慢又被截断
+            val chunks = PromptChunker.split(prompt)
+            val merged = LinkedHashMap<Pair<KeywordKind, String>, MutableList<String>>()
+
+            chunks.forEachIndexed { index, chunk ->
+                onProgress(index + 1, chunks.size)
+                val groups = analyzeChunk(config, chunk, kinds, customCategories)
+                groups.forEach { group ->
+                    val key = group.kind to group.categoryCode
+                    val bucket = merged.getOrPut(key) { mutableListOf() }
+                    group.items.forEach { item ->
+                        if (bucket.none { it.equals(item, ignoreCase = true) }) bucket.add(item)
+                    }
+                }
+            }
+
+            merged.map { (key, items) ->
+                AnalyzedGroup(
+                    kind = key.first,
+                    categoryCode = key.second,
+                    categoryLabel = KeywordCatalog.labelOf(key.first, key.second),
+                    items = items,
+                )
+            }.also { if (it.isEmpty()) throw ModelException("没有识别出关键词，换个提示词再试") }
+        }
+    }
+
+    /** 单段请求。 */
+    private fun analyzeChunk(
+        config: ModelConfig,
+        chunk: String,
+        kinds: List<KeywordKind>,
+        customCategories: Map<KeywordKind, List<KeywordCategory>>,
+    ): List<AnalyzedGroup> {
+        runCatching {
             val request = Request.Builder()
                 .url(config.completionsUrl())
                 .addHeader("Authorization", "Bearer ${config.apiKey}")
                 .addHeader("Content-Type", "application/json")
-                .post(buildPayload(config, prompt, kinds, customCategories).toRequestBody(JSON_MEDIA_TYPE))
+                .post(buildPayload(config, chunk, kinds, customCategories).toRequestBody(JSON_MEDIA_TYPE))
                 .build()
 
             val body = client.newCall(request).execute().use { response ->
@@ -72,8 +111,8 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
                 }
             }
 
-            parseGroups(body, kinds)
-        }
+            return parseGroups(body, kinds)
+        }.getOrElse { throw it }
     }
 
     private fun buildPayload(
@@ -85,7 +124,7 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
         put("model", config.modelName)
         put("temperature", 0.2)
         // 关键词通常比标题长，给足输出预算
-        put("max_tokens", 1600)
+        put("max_tokens", 4000)
         put("stream", false)
         put(
             "messages",
@@ -138,9 +177,21 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
             throw ModelException("模型返回错误：$message")
         }
 
-        val content = root["choices"]?.jsonArray?.firstOrNull()
-            ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-            ?: throw ModelException("模型没有返回分析结果")
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+        val message = choice?.get("message")?.jsonObject
+        val finishReason = choice?.get("finish_reason")?.jsonPrimitive?.contentOrNull
+
+        // 推理模型有时把内容放在 reasoning_content，或 content 为空串
+        val content = sequenceOf(
+            message?.get("content")?.jsonPrimitive?.contentOrNull,
+            message?.get("reasoning_content")?.jsonPrimitive?.contentOrNull,
+        ).firstOrNull { !it.isNullOrBlank() }
+            ?: throw ModelException(
+                when (finishReason) {
+                    "length" -> "模型输出被截断（推理占满了预算），请缩短提示词或减少勾选的大类"
+                    else -> "模型没有返回分析结果（finish_reason=${finishReason ?: "未知"}），请重试"
+                },
+            )
 
         return parseGroupsFromContent(content, kinds)
     }

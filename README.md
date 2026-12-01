@@ -2,7 +2,7 @@
 
 **一款完全离线的 Android 应用，用来归档 AIGC 图片与视频作品的「标题、访问链接、生成提示词」。**
 
-应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.13` ｜ 平台：Android 8.0+
+应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.14` ｜ 平台：Android 8.0+
 
 > 应用显示名称已统一为 DSC-Record。包名 `com.lirecord.note`、数据库文件名与部分代码标识符仍沿用早期命名，属于技术标识，不影响使用。
 
@@ -52,8 +52,8 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | `1.0.13`（versionCode `14`） |
-| 版本标签 | `DSC-Record-app-v1.0.13` |
+| 版本 | `1.0.14`（versionCode `15`） |
+| 版本标签 | `DSC-Record-app-v1.0.14` |
 | 应用 ID | `com.lirecord.note` |
 | 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/latest) |
 | 历史归档 | `releases/latest/` 当前版本，`releases/history/` 历次版本（见 [归档说明](releases/README.md)） |
@@ -139,6 +139,7 @@ ui-preview/                   可交互原型（React + Vite）
 
 | 版本 | 说明 |
 | --- | --- |
+| `DSC-Record-app-v1.0.14` | AI 分析支持长提示词自动分段（显示第 x/y 段进度），兼容推理模型的 reasoning_content，截断时给出明确原因；修复图片解码（inJustDecodeBounds 返回值误判）导致的分割/压缩无法载入；工具页恢复。新增 5 个单元测试，共 122 例通过。 |
 | `DSC-Record-app-v1.0.13` | 词云库支持自定义子类（+ 子类 / 长按删除）；AI 分析可勾选允许归类的大类，多选时由模型判断归属；AI 请求读超时放宽到 180 秒。 |
 | `DSC-Record-app-v1.0.11` | 新增词云库（三类 + 子类归档、点击复制、批量导入去重、AI 分析、导入导出备份）；首页卡片缓存图片比例不再跳动。数据库升级到 v3（新增 keywords 表，自动迁移）。新增 8 个单元测试，共 117 例通过。 |
 | `DSC-Record-app-v1.0.10` | 详情页图片按原图比例完整显示（不再裁切）；「作品链接」列出全部图片链接并可逐条复制；编辑页其他图片的缩略图可点开预览并支持用直链替换。 |

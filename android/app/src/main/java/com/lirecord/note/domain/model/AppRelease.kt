@@ -20,6 +20,16 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.14",
+            date = "2026-12-02",
+            highlights = listOf(
+                "AI 分析长提示词时自动分段处理，并显示「第 x/y 段」进度",
+                "兼容推理模型：内容在 reasoning_content 时也能正确读取",
+                "输出被截断时给出明确提示，不再报「没有返回结果」",
+                "工具页恢复：图片分割与图片压缩（改系统相册选择器）",
+            ),
+        ),
+        AppRelease(
             version = "1.0.13",
             date = "2026-12-01",
             highlights = listOf(
