@@ -13,7 +13,9 @@ import com.lirecord.note.data.local.dao.CategoryDao
 import com.lirecord.note.data.local.dao.RecordDao
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
+import com.lirecord.note.data.local.dao.KeywordDao
 import com.lirecord.note.data.local.entity.CreationRecordEntity
+import com.lirecord.note.data.local.entity.KeywordEntity
 
 /**
  * 本地数据库。不使用破坏性迁移（《03-数据库设计》13）。
@@ -25,8 +27,9 @@ import com.lirecord.note.data.local.entity.CreationRecordEntity
         CategoryEntity::class,
         AlbumEntity::class,
         CreationRecordEntity::class,
+        KeywordEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -35,6 +38,7 @@ abstract class LiRecordDatabase : RoomDatabase() {
     abstract fun recordDao(): RecordDao
     abstract fun categoryDao(): CategoryDao
     abstract fun albumDao(): AlbumDao
+    abstract fun keywordDao(): KeywordDao
 
     companion object {
         const val NAME = "lirecord.db"
@@ -48,9 +52,27 @@ abstract class LiRecordDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3：新增词云库关键词表。 */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `keywords` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_keywords_kind_category` ON `keywords` (`kind`, `category`)")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `idx_keywords_unique` ON `keywords` (`kind`, `category`, `text`)",
+                )
+            }
+        }
+
         fun build(context: Context): LiRecordDatabase =
             Room.databaseBuilder(context, LiRecordDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

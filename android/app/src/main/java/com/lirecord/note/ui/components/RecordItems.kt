@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,6 +269,21 @@ fun RecordRow(
  * 比例固定钳制在 [MIN_COVER_RATIO]..[MAX_COVER_RATIO]，超长图不会把卡片撑爆；
  * 同一记录的比例是稳定的，不会随机跳动。
  */
+/**
+ * 已解析过的封面比例缓存（按图片地址）。
+ *
+ * 只影响展示：命中后首帧就是正确比例，不会先按 3:4 渲染再跳变。
+ */
+internal object CoverRatioCache {
+    private val ratios = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+    fun get(url: String): Float? = ratios[url]
+
+    fun put(url: String, ratio: Float) {
+        if (ratio.isFinite() && ratio > 0f) ratios[url] = ratio
+    }
+}
+
 @Composable
 fun RecordMosaicCard(
     details: RecordDetails,
@@ -287,11 +303,17 @@ fun RecordMosaicCard(
     }
     // 读一下 state 订阅加载状态：加载成功后会触发重组，比例才能从 3:4 变成真实值。
     val painterState = painter?.state
-    val ratio = if (painter != null && painterState is AsyncImagePainter.State.Success) {
+    val measuredRatio = if (painter != null && painterState is AsyncImagePainter.State.Success) {
         coverAspectRatio(painter.intrinsicSize)
     } else {
-        DEFAULT_COVER_RATIO
+        null
     }
+    LaunchedEffect(measuredRatio) {
+        if (measuredRatio != null) CoverRatioCache.put(coverUrl, measuredRatio)
+    }
+    // 命中缓存就直接用真实比例，避免滚动回来时又从 3:4 吸附一次。
+    val cachedRatio = if (hasImage) CoverRatioCache.get(coverUrl) else null
+    val ratio = measuredRatio ?: cachedRatio ?: DEFAULT_COVER_RATIO
 
     Box(
         modifier = modifier

@@ -20,6 +20,16 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.11",
+            date = "2026-12-01",
+            highlights = listOf(
+                "新增词云库：图片 / 视频 / 组合三类，按子类归档关键词，点击即复制",
+                "支持批量导入（自动识别分隔符、编号并去重）与导入导出备份",
+                "支持 AI 分析提示词，把关键词按子类拆出来并批量写入",
+                "首页卡片记住图片比例，滚动回来不再高度跳动",
+            ),
+        ),
+        AppRelease(
             version = "1.0.10",
             date = "2026-11-30",
             highlights = listOf(

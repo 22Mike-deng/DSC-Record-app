@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -33,9 +34,10 @@ class SearchHistoryStore(private val context: Context) {
     private val serializer = ListSerializer(HistoryEntry.serializer())
 
     /** 观察历史词表（原始顺序即按最近使用倒序，展示排序由调用方决定）。 */
-    fun observe(): Flow<List<HistoryEntry>> = context.searchHistoryDataStore.data.map { preferences ->
-        decode(preferences[ENTRIES_KEY])
-    }
+    fun observe(): Flow<List<HistoryEntry>> = context.searchHistoryDataStore.data
+        .map { preferences -> decode(preferences[ENTRIES_KEY]) }
+        // 文件损坏或读盘异常时退回空历史：历史丢失不该影响搜索本身。
+        .catch { emit(emptyList()) }
 
     /** 记一次搜索。空白词直接忽略。 */
     suspend fun record(keyword: String) {
