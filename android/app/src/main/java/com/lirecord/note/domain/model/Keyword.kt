@@ -62,6 +62,16 @@ object KeywordCatalog {
         KeywordCategory("OTHER", "其他"),
     )
 
+    /** 内置子类 + 用户自定义子类（自定义排在「其他」之前）。 */
+    fun merge(kind: KeywordKind, custom: List<KeywordCategory>): List<KeywordCategory> {
+        val builtin = categories(kind)
+        if (custom.isEmpty()) return builtin
+        val otherIndex = builtin.indexOfFirst { it.code == "OTHER" }
+        val withoutOther = builtin.filterNot { it.code == "OTHER" }
+        val other = builtin.filter { it.code == "OTHER" }
+        return withoutOther + custom.filter { c -> builtin.none { it.code == c.code } } + other
+    }
+
     fun categories(kind: KeywordKind): List<KeywordCategory> = when (kind) {
         KeywordKind.IMAGE -> image
         KeywordKind.VIDEO -> video

@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.13",
+            date = "2026-12-01",
+            highlights = listOf(
+                "词云库支持自定义子类：子类行末尾「+ 子类」新增，长按可删除",
+                "AI 分析可先勾选允许归类的大类，勾多个时由模型判断每个词属于哪类",
+                "AI 请求超时放宽到 180 秒，长提示词不会再被误判为无响应",
+            ),
+        ),
+        AppRelease(
             version = "1.0.12",
             date = "2026-12-01",
             highlights = listOf(

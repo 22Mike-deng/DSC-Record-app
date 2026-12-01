@@ -5,8 +5,8 @@ import com.lirecord.note.data.backup.JsonBackupRepository
 import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.datastore.DraftStore
+import com.lirecord.note.data.local.datastore.KeywordCategoryStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
-import com.lirecord.note.data.local.datastore.ToolIconStore
 import com.lirecord.note.data.local.datastore.SearchHistoryStore
 import com.lirecord.note.data.keyword.KeywordAnalyzer
 import com.lirecord.note.data.model.TitleGenerator
@@ -46,18 +46,27 @@ class AppContainer(context: Context) {
         .followRedirects(true)
         .build()
 
+    /**
+     * 模型专用客户端：长提示词分析往往要几十秒，
+     * 默认的 20 秒读超时会把还在生成的请求判死，这里单独放宽。
+     */
+    private val aiClient = httpClient.newBuilder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.SECONDS)
+        .build()
+
     val linkPreviewRepository = LinkPreviewRepository(httpClient)
 
     /** 标题优化模型的配置与调用。 */
     val modelConfigStore = ModelConfigStore(appContext)
-    val titleGenerator = TitleGenerator(httpClient)
-
-    /** 工具卡片的自定义图标。 */
-    val toolIconStore = ToolIconStore(appContext)
+    val titleGenerator = TitleGenerator(aiClient)
 
     /** 词云库：关键词存取、备份与 AI 分析。 */
     val keywordRepository: KeywordRepository = OfflineKeywordRepository(appContext, database)
-    val keywordAnalyzer = KeywordAnalyzer(httpClient)
+    val keywordCategoryStore = KeywordCategoryStore(appContext)
+    val keywordAnalyzer = KeywordAnalyzer(aiClient)
 
     /** 图片/视频共用作品页，选中类型在应用级共享。 */
     val recordsSelection = RecordsSelection()

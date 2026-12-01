@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 /**
  * 词云库：按「图片 / 视频 / 组合」三类、各子类归档关键词，点击即复制。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WordCloudScreen(
     viewModel: WordCloudViewModel = viewModel(factory = WordCloudViewModel.Factory),
@@ -91,6 +92,8 @@ fun WordCloudScreen(
     var showBulk by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
     var showClear by remember { mutableStateOf(false) }
+    var showAddCategory by remember { mutableStateOf(false) }
+    var removeCategoryCode by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -168,7 +171,24 @@ fun WordCloudScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (selected) colors.primary else colors.soft)
-                        .clickable { viewModel.selectCategory(category.code) }
+                        .combinedClickable(
+                            onClick = { viewModel.selectCategory(category.code) },
+                            onLongClick = {
+                                if (state.isCustom(category.code)) removeCategoryCode = category.code
+                            },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+            item {
+                Text(
+                    text = "+ 子类",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.primarySoft)
+                        .clickable { showAddCategory = true }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
@@ -248,9 +268,41 @@ fun WordCloudScreen(
     if (showAi) {
         AiAnalysisDialog(
             state = state.analysis,
+            aiKinds = state.aiKinds,
+            onToggleKind = viewModel::toggleAiKind,
             onAnalyze = viewModel::analyze,
             onApply = viewModel::applyAnalysis,
             onDismiss = { showAi = false; viewModel.dismissAnalysis() },
+        )
+    }
+
+    if (showAddCategory) {
+        NameInputDialog(
+            title = "新增「${state.kind.label}」子类",
+            initialValue = "",
+            maxLength = 12,
+            confirmLabel = "新增",
+            helper = "子类会排在「其他」之前，长按可删除",
+            onConfirm = { name ->
+                showAddCategory = false
+                viewModel.addCategory(name)
+            },
+            onDismiss = { showAddCategory = false },
+        )
+    }
+
+    removeCategoryCode?.let { code ->
+        val label = state.categories.firstOrNull { it.code == code }?.label.orEmpty()
+        ConfirmDialog(
+            title = "删除子类「$label」？",
+            message = "子类里如果还有关键词会删除失败，先清空再删。",
+            confirmLabel = "删除",
+            destructive = true,
+            onConfirm = {
+                removeCategoryCode = null
+                viewModel.removeCategory(code)
+            },
+            onDismiss = { removeCategoryCode = null },
         )
     }
 
@@ -398,6 +450,8 @@ private fun BulkImportDialog(
 @Composable
 private fun AiAnalysisDialog(
     state: AnalysisState,
+    aiKinds: Set<KeywordKind>,
+    onToggleKind: (KeywordKind) -> Unit,
     onAnalyze: (String) -> Unit,
     onApply: (List<AnalyzedGroup>) -> Unit,
     onDismiss: () -> Unit,
@@ -412,16 +466,34 @@ private fun AiAnalysisDialog(
                 .clip(RoundedCornerShape(20.dp))
                 .background(colors.surface)
                 .padding(18.dp)
-                .heightIn(max = 620.dp)
+                .heightIn(max = 640.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             Text("AI 分析提示词", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "把提示词拆成关键词，按子类归档",
+                text = "先勾选允许归类的大类；选多个时由模型自己判断每个词属于哪类",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textFaint,
             )
+            Spacer(Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KeywordKind.entries.forEach { kind ->
+                    val selected = kind in aiKinds
+                    Text(
+                        text = kind.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) colors.onPrimary else colors.textSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (selected) colors.primary else colors.soft)
+                            .clickable { onToggleKind(kind) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
             LiTextField(
                 value = prompt,
@@ -430,6 +502,7 @@ private fun AiAnalysisDialog(
                 singleLine = false,
                 minLines = 5,
                 maxLength = 6000,
+                helper = "提示词越长分析越慢，建议控制在 2000 字以内",
             )
             Spacer(Modifier.height(12.dp))
 
@@ -448,7 +521,11 @@ private fun AiAnalysisDialog(
                             color = colors.primary,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("正在分析…", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        Text(
+                            text = "正在分析，长提示词可能要等一会儿…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
                     }
                 }
 
@@ -461,7 +538,7 @@ private fun AiAnalysisDialog(
                 is AnalysisState.Ready -> Column {
                     state.groups.forEach { group ->
                         Text(
-                            text = "${group.categoryLabel}（${group.items.size}）",
+                            text = "${group.kind.label} · ${group.categoryLabel}（${group.items.size}）",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.primary,
                         )
@@ -499,7 +576,8 @@ private fun AiAnalysisDialog(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val text = state.groups.joinToString("\n\n") { group ->
-                            "【${group.categoryLabel}】\n" + KeywordImportParser.toBulkText(group.items)
+                            "【${group.kind.label} / ${group.categoryLabel}】\n" +
+                                KeywordImportParser.toBulkText(group.items)
                         }
                         clipboard.setText(AnnotatedString(text))
                     },
