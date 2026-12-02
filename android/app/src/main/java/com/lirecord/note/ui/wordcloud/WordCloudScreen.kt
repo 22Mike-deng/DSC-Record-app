@@ -50,11 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lirecord.note.data.keyword.AnalysisJob
+import com.lirecord.note.data.keyword.AnalysisJobStatus
 import com.lirecord.note.data.keyword.AnalyzedGroup
 import com.lirecord.note.data.keyword.KeywordImportParser
 import com.lirecord.note.domain.model.Keyword
@@ -83,6 +86,7 @@ fun WordCloudScreen(
 ) {
     val colors = LocalLiColors.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val messenger = com.lirecord.note.ui.components.LocalMessenger.current
@@ -194,6 +198,17 @@ fun WordCloudScreen(
             }
         }
 
+        if (jobs.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            AnalysisJobPanel(
+                jobs = jobs,
+                onCancel = viewModel::cancelJob,
+                onRemove = viewModel::removeJob,
+                onImport = viewModel::importJob,
+                onClearFinished = viewModel::clearFinishedJobs,
+            )
+        }
+
         Spacer(Modifier.height(14.dp))
 
         Column(
@@ -266,13 +281,14 @@ fun WordCloudScreen(
     }
 
     if (showAi) {
-        AiAnalysisDialog(
-            state = state.analysis,
+        NewAnalysisDialog(
             aiKinds = state.aiKinds,
             onToggleKind = viewModel::toggleAiKind,
-            onAnalyze = viewModel::analyze,
-            onApply = viewModel::applyAnalysis,
-            onDismiss = { showAi = false; viewModel.dismissAnalysis() },
+            onSubmit = { prompt ->
+                showAi = false
+                viewModel.submitAnalysis(prompt)
+            },
+            onDismiss = { showAi = false },
         )
     }
 
@@ -447,17 +463,15 @@ private fun BulkImportDialog(
 }
 
 /** AI 分析：粘贴提示词 → 输出分组关键词 → 复制或直接导入。 */
+/** 新建分析：只负责投递任务，提交后立刻关闭，不在这里等结果。 */
 @Composable
-private fun AiAnalysisDialog(
-    state: AnalysisState,
+private fun NewAnalysisDialog(
     aiKinds: Set<KeywordKind>,
     onToggleKind: (KeywordKind) -> Unit,
-    onAnalyze: (String) -> Unit,
-    onApply: (List<AnalyzedGroup>) -> Unit,
+    onSubmit: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLiColors.current
-    val clipboard = LocalClipboardManager.current
     var prompt by remember { mutableStateOf("") }
 
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
@@ -465,14 +479,12 @@ private fun AiAnalysisDialog(
             modifier = Modifier
                 .clip(RoundedCornerShape(20.dp))
                 .background(colors.surface)
-                .padding(18.dp)
-                .heightIn(max = 640.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(18.dp),
         ) {
-            Text("AI 分析提示词", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Text("新建分析任务", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "先勾选允许归类的大类；选多个时由模型自己判断每个词属于哪类",
+                text = "提交后转到后台运行，你可以继续投递下一条",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textFaint,
             )
@@ -495,98 +507,31 @@ private fun AiAnalysisDialog(
             }
 
             Spacer(Modifier.height(12.dp))
-            LiTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                placeholder = "粘贴一段提示词…",
-                singleLine = false,
-                minLines = 5,
-                maxLength = 6000,
-                helper = "提示词越长分析越慢，建议控制在 2000 字以内",
-            )
+            // 输入区自己滚动并限制高度：提示词再长也不会把按钮顶出屏幕
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                LiTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    placeholder = "粘贴一段提示词…",
+                    singleLine = false,
+                    minLines = 5,
+                    maxLength = 20000,
+                    helper = "长提示词会自动分段并发分析，无需手动拆分",
+                )
+            }
             Spacer(Modifier.height(12.dp))
 
-            when (state) {
-                AnalysisState.Idle, is AnalysisState.Running -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    if (state is AnalysisState.Running) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (state.total > 1) {
-                                "正在分析（已完成 ${state.step}/${state.total} 段，并发进行）…"
-                            } else {
-                                "正在分析…"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
-
-                is AnalysisState.Failed -> Text(
-                    text = state.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.danger,
-                )
-
-                is AnalysisState.Ready -> Column {
-                    state.groups.forEach { group ->
-                        Text(
-                            text = "${group.kind.label} · ${group.categoryLabel}（${group.items.size}）",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.primary,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = group.items.joinToString("、"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton(
-                    text = if (state is AnalysisState.Ready) "重新分析" else "开始分析",
-                    onClick = { onAnalyze(prompt) },
-                    modifier = Modifier.weight(1f),
-                )
-                if (state is AnalysisState.Ready) {
-                    PrimaryButton(
-                        text = "导入",
-                        onClick = { onApply(state.groups) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            if (state is AnalysisState.Ready) {
-                Spacer(Modifier.height(10.dp))
-                ActionTile(
-                    label = "复制为批量导入格式",
-                    icon = Icons.Filled.ContentCopy,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        val text = state.groups.joinToString("\n\n") { group ->
-                            "【${group.kind.label} / ${group.categoryLabel}】\n" +
-                                KeywordImportParser.toBulkText(group.items)
-                        }
-                        clipboard.setText(AnnotatedString(text))
-                    },
-                )
-            }
+            PrimaryButton(
+                text = "提交任务",
+                onClick = { onSubmit(prompt) },
+                enabled = prompt.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "取消",
@@ -600,4 +545,169 @@ private fun AiAnalysisDialog(
             )
         }
     }
+}
+
+/** 任务栏：进行中的任务显示进度与耗时，已完成的可直接导入。 */
+@Composable
+private fun AnalysisJobPanel(
+    jobs: List<AnalysisJob>,
+    onCancel: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onImport: (String) -> Unit,
+    onClearFinished: () -> Unit,
+) {
+    val colors = LocalLiColors.current
+    val running = jobs.count { it.isRunning }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.soft)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (running > 0) "分析任务 · $running 个进行中" else "分析任务",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            if (jobs.any { !it.isRunning }) {
+                Text(
+                    text = "清除已完成",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onClearFinished)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        jobs.forEach { job ->
+            JobRow(job = job, onCancel = onCancel, onRemove = onRemove, onImport = onImport)
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun JobRow(
+    job: AnalysisJob,
+    onCancel: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onImport: (String) -> Unit,
+) {
+    val colors = LocalLiColors.current
+    val elapsed = rememberElapsedMs(job)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surface)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = AnalysisJob.labelOf(job.kinds),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(colors.primarySoft)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = job.promptPreview.ifBlank { "（空提示词）" },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = formatElapsed(elapsed),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textFaint,
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = statusLine(job),
+                style = MaterialTheme.typography.bodySmall,
+                color = when (job.status) {
+                    AnalysisJobStatus.FAILED -> colors.danger
+                    AnalysisJobStatus.SUCCESS -> colors.success
+                    else -> colors.textSecondary
+                },
+                modifier = Modifier.weight(1f),
+            )
+            when {
+                job.isRunning -> JobAction(text = "取消") { onCancel(job.id) }
+                job.status == AnalysisJobStatus.SUCCESS -> {
+                    JobAction(text = "导入") { onImport(job.id) }
+                    Spacer(Modifier.width(6.dp))
+                    JobAction(text = "删除") { onRemove(job.id) }
+                }
+                else -> JobAction(text = "删除") { onRemove(job.id) }
+            }
+        }
+    }
+}
+
+private fun statusLine(job: AnalysisJob): String = when (job.status) {
+    AnalysisJobStatus.QUEUED -> "排队中…"
+    AnalysisJobStatus.RUNNING ->
+        if (job.totalChunks > 1) {
+            "已完成 ${job.completedChunks}/${job.totalChunks} 段"
+        } else {
+            "分析中…"
+        }
+    AnalysisJobStatus.SUCCESS -> "完成 · ${job.groups.size} 个子类 · ${job.totalKeywords} 个关键词"
+    AnalysisJobStatus.FAILED -> job.error ?: "失败"
+    AnalysisJobStatus.CANCELLED -> "已取消"
+}
+
+@Composable
+private fun JobAction(text: String, onClick: () -> Unit) {
+    val colors = LocalLiColors.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.primarySoft)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** 进行中的任务每秒刷新耗时，结束后停在总耗时。 */
+@Composable
+private fun rememberElapsedMs(job: AnalysisJob): Long {
+    var now by remember(job.id) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(job.id, job.status) {
+        while (job.isRunning) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000)
+        }
+        now = System.currentTimeMillis()
+    }
+    return job.elapsed(now)
+}
+
+private fun formatElapsed(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%02d:%02d".format(minutes, seconds)
 }

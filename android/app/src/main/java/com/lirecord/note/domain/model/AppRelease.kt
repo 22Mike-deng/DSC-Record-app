@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.17",
+            date = "2026-12-02",
+            highlights = listOf(
+                "AI 分析改为后台任务：提交后立刻返回，可以连续投递多条",
+                "词云库新增任务栏，显示进度、耗时与结果，完成可一键导入",
+                "支持中途取消任务，离开页面任务照常运行",
+            ),
+        ),
+        AppRelease(
             version = "1.0.16",
             date = "2026-12-02",
             highlights = listOf(

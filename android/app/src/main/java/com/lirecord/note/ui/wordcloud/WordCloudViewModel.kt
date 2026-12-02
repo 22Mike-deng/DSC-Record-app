@@ -5,8 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.lirecord.note.data.keyword.AnalyzedGroup
-import com.lirecord.note.data.keyword.KeywordAnalyzer
+import com.lirecord.note.data.keyword.AnalysisJob
+import com.lirecord.note.data.keyword.AnalysisJobManager
+import com.lirecord.note.data.keyword.AnalysisJobStatus
 import com.lirecord.note.data.keyword.KeywordImportParser
 import com.lirecord.note.data.local.datastore.KeywordCategoryStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
@@ -25,14 +26,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** AI 分析的三种状态。 */
-sealed interface AnalysisState {
-    data object Idle : AnalysisState
-    data class Running(val step: Int = 0, val total: Int = 0) : AnalysisState
-    data class Ready(val groups: List<AnalyzedGroup>) : AnalysisState
-    data class Failed(val message: String) : AnalysisState
-}
-
 data class WordCloudUiState(
     val kind: KeywordKind = KeywordKind.IMAGE,
     val categoryCode: String = KeywordCatalog.image.first().code,
@@ -41,7 +34,6 @@ data class WordCloudUiState(
     val loaded: Boolean = false,
     val importing: Boolean = false,
     val exporting: Boolean = false,
-    val analysis: AnalysisState = AnalysisState.Idle,
     /** AI 分析允许归类的大类；默认只选当前大类。 */
     val aiKinds: Set<KeywordKind> = setOf(KeywordKind.IMAGE),
 ) {
@@ -56,7 +48,7 @@ data class WordCloudUiState(
 
 class WordCloudViewModel(
     private val repository: KeywordRepository,
-    private val analyzer: KeywordAnalyzer,
+    private val jobManager: AnalysisJobManager,
     private val modelConfigStore: ModelConfigStore,
     private val categoryStore: KeywordCategoryStore,
 ) : ViewModel() {
@@ -66,6 +58,9 @@ class WordCloudViewModel(
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
+
+    /** 后台分析任务：由单例管理器持有，退出页面也会继续跑。 */
+    val jobs: StateFlow<List<AnalysisJob>> = jobManager.jobs
 
     private var observeJob: Job? = null
     private var analysisJob: Job? = null
@@ -216,47 +211,36 @@ class WordCloudViewModel(
         _uiState.update { it.copy(aiKinds = next) }
     }
 
-    fun analyze(prompt: String) {
+    /** 投递一条后台分析任务：立刻返回，不阻塞界面。 */
+    fun submitAnalysis(prompt: String) {
         if (prompt.isBlank()) {
-            _uiState.update { it.copy(analysis = AnalysisState.Failed("请先粘贴提示词")) }
+            _messages.trySend("请先粘贴提示词")
             return
         }
-        val kinds = _uiState.value.aiKinds.toList()
-        analysisJob?.cancel()
-        _uiState.update { it.copy(analysis = AnalysisState.Running()) }
-        analysisJob = viewModelScope.launch {
-            val config = modelConfigStore.current()
-            analyzer.analyze(
-                config = config,
-                prompt = prompt,
-                kinds = kinds,
-                customCategories = customCategories,
-                onProgress = { step, total ->
-                    _uiState.update { it.copy(analysis = AnalysisState.Running(step, total)) }
-                },
-            )
-                .onSuccess { groups -> _uiState.update { it.copy(analysis = AnalysisState.Ready(groups)) } }
-                .onFailure { error ->
-                    _uiState.update {
-                        it.copy(analysis = AnalysisState.Failed(error.message ?: "分析失败，请重试"))
-                    }
-                }
-        }
+        jobManager.submit(
+            prompt = prompt,
+            kinds = _uiState.value.aiKinds,
+            customCategories = customCategories,
+        )
+        _messages.trySend("已加入分析任务，可继续投递其他提示词")
     }
 
-    fun dismissAnalysis() {
-        analysisJob?.cancel()
-        _uiState.update { it.copy(analysis = AnalysisState.Idle) }
-    }
+    fun cancelJob(id: String) = jobManager.cancel(id)
 
-    /** 把分析结果按「大类 + 子类」分别写入，返回新增条数。 */
-    fun applyAnalysis(groups: List<AnalyzedGroup>) {
+    fun removeJob(id: String) = jobManager.remove(id)
+
+    fun clearFinishedJobs() = jobManager.clearFinished()
+
+    /** 把某条任务的结果按「大类 + 子类」写入词云库，写入后该任务从任务栏移除。 */
+    fun importJob(id: String) {
+        val job = jobManager.job(id) ?: return
+        if (job.status != AnalysisJobStatus.SUCCESS) return
         viewModelScope.launch {
             var added = 0
-            groups.forEach { group ->
+            job.groups.forEach { group ->
                 added += repository.addAll(group.kind, group.categoryCode, group.items)
             }
-            dismissAnalysis()
+            jobManager.markImported(id)
             _messages.trySend("已导入 $added 个关键词")
         }
     }
@@ -285,7 +269,7 @@ class WordCloudViewModel(
                 val container = appContainer()
                 WordCloudViewModel(
                     repository = container.keywordRepository,
-                    analyzer = container.keywordAnalyzer,
+                    jobManager = container.analysisJobManager,
                     modelConfigStore = container.modelConfigStore,
                     categoryStore = container.keywordCategoryStore,
                 )
