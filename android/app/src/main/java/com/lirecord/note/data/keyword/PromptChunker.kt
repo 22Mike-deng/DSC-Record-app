@@ -8,8 +8,8 @@ package com.lirecord.note.data.keyword
  */
 object PromptChunker {
 
-    /** 单段最大字符数。经验值：1200 字左右模型能在十几秒内输出完整 JSON。 */
-    const val MAX_CHARS = 1200
+    /** 单段最大字符数。经验值：800 字以内推理模型不容易把输出预算烧光。 */
+    const val MAX_CHARS = 800
 
     fun split(text: String, maxChars: Int = MAX_CHARS): List<String> {
         val normalized = text

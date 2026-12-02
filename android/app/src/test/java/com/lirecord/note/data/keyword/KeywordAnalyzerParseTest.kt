@@ -110,4 +110,30 @@ class KeywordAnalyzerParseTest {
         assertTrue(error.message.orEmpty().contains("没有按 JSON 格式返回"))
         assertTrue(error.message.orEmpty().contains("抱歉"))
     }
+
+    /** 推理模型把预算烧光时 content 为空，绝不能把 reasoning 当答案。 */
+    @Test
+    fun `正文为空时给出推理占满预算的明确错误`() {
+        val body = """
+            {"choices":[{"message":{"content":"","reasoning_content":"我们需要回答用户。需要把提示词拆关键词"},"finish_reason":"length"}]}
+        """.trimIndent()
+
+        val error = assertThrows(ModelException::class.java) {
+            analyzer.parseGroups(body, listOf(KeywordKind.IMAGE))
+        }
+        assertTrue(
+            "错误应说明是输出预算问题，实际：${error.message}",
+            error.message.orEmpty().contains("输出预算"),
+        )
+    }
+
+    @Test
+    fun `思考过程里留有 JSON 草稿时可以救回来`() {
+        val body = """
+            {"choices":[{"message":{"content":null,"reasoning_content":"草稿 {\"图片\":{\"风格\":[\"国风\"]}} 结束"},"finish_reason":"stop"}]}
+        """.trimIndent()
+
+        val groups = analyzer.parseGroups(body, listOf(KeywordKind.IMAGE))
+        assertEquals(listOf("国风"), groups[0].items)
+    }
 }

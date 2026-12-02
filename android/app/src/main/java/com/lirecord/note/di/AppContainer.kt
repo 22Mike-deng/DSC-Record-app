@@ -53,7 +53,7 @@ class AppContainer(context: Context) {
      */
     private val aiClient = httpClient.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.SECONDS)
         .build()

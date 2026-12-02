@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.16",
+            date = "2026-12-02",
+            highlights = listOf(
+                "修复推理模型分析长提示词失败：不再把模型的思考过程当成答案",
+                "分段从 1200 字缩到 800 字，失败时自动对半拆再试",
+                "输出预算提高到 6000，并限制每子类最多 10 个关键词",
+            ),
+        ),
+        AppRelease(
             version = "1.0.15",
             date = "2026-12-02",
             highlights = listOf(

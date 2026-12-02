@@ -5,7 +5,11 @@ import com.lirecord.note.domain.model.KeywordCategory
 import com.lirecord.note.domain.model.KeywordKind
 import com.lirecord.note.domain.model.ModelConfig
 import com.lirecord.note.domain.model.ModelException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -55,19 +59,31 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
             if (prompt.isBlank()) throw ModelException("请先粘贴要分析的提示词")
             if (kinds.isEmpty()) throw ModelException("请至少选择一个大类")
 
-            // 长提示词分段处理：一次塞几千字容易既慢又被截断
+            // 长提示词分段处理：一次塞几千字容易既慢又被截断。
+            // 并发跑（上限 3 路），否则 4 段串行要等好几分钟。
             val chunks = PromptChunker.split(prompt)
             val merged = LinkedHashMap<Pair<KeywordKind, String>, MutableList<String>>()
+            val finished = java.util.concurrent.atomic.AtomicInteger(0)
+            onProgress(0, chunks.size)
 
-            chunks.forEachIndexed { index, chunk ->
-                onProgress(index + 1, chunks.size)
-                val groups = analyzeChunk(config, chunk, kinds, customCategories)
-                groups.forEach { group ->
-                    val key = group.kind to group.categoryCode
-                    val bucket = merged.getOrPut(key) { mutableListOf() }
-                    group.items.forEach { item ->
-                        if (bucket.none { it.equals(item, ignoreCase = true) }) bucket.add(item)
+            val gate = kotlinx.coroutines.sync.Semaphore(3)
+            val chunkResults: List<List<AnalyzedGroup>> = coroutineScope {
+                chunks.map { chunk ->
+                    async<List<AnalyzedGroup>>(Dispatchers.IO) {
+                        gate.withPermit {
+                            val result = analyzeChunkSafely(config, chunk, kinds, customCategories)
+                            onProgress(finished.incrementAndGet(), chunks.size)
+                            result
+                        }
                     }
+                }.awaitAll()
+            }
+
+            chunkResults.flatten().forEach { group ->
+                val key = group.kind to group.categoryCode
+                val bucket = merged.getOrPut(key) { mutableListOf() }
+                group.items.forEach { item ->
+                    if (bucket.none { it.equals(item, ignoreCase = true) }) bucket.add(item)
                 }
             }
 
@@ -79,6 +95,29 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
                     items = items,
                 )
             }.also { if (it.isEmpty()) throw ModelException("没有识别出关键词，换个提示词再试") }
+        }
+    }
+
+    /**
+     * 单段请求，失败且原因是"思考占满预算"时，把这段对半再拆重试（最多两层）。
+     * 推理模型对长文本的思考量不稳定，靠拆小来换成功率。
+     */
+    private fun analyzeChunkSafely(
+        config: ModelConfig,
+        chunk: String,
+        kinds: List<KeywordKind>,
+        customCategories: Map<KeywordKind, List<KeywordCategory>>,
+        depth: Int = 0,
+    ): List<AnalyzedGroup> = try {
+        analyzeChunk(config, chunk, kinds, customCategories)
+    } catch (error: ModelException) {
+        val budgetExhausted = error.message.orEmpty().contains("输出预算")
+        if (budgetExhausted && depth < 2 && chunk.length > 300) {
+            val middle = chunk.length / 2
+            analyzeChunkSafely(config, chunk.substring(0, middle), kinds, customCategories, depth + 1) +
+                analyzeChunkSafely(config, chunk.substring(middle), kinds, customCategories, depth + 1)
+        } else {
+            throw error
         }
     }
 
@@ -124,7 +163,7 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
         put("model", config.modelName)
         put("temperature", 0.2)
         // 关键词通常比标题长，给足输出预算
-        put("max_tokens", 4000)
+        put("max_tokens", 6000)
         put("stream", false)
         put(
             "messages",
@@ -161,7 +200,7 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
 
             要求：
             1. 每个关键词 2~12 个字，保留专业术语（如 85mm、浅景深、丁达尔效应）；
-            2. 同一个关键词只出现一次，不要跨子类重复；
+            2. 同一个关键词只出现一次，不要跨子类重复；每个子类最多给 10 个最有代表性的；
             3. 只使用上面列出的子类名，没有内容的子类不要输出；
             4. 输出 JSON，第一层是大类（只能是 $kindLabels），第二层是子类，值是关键词数组；
             5. 只输出 JSON，不要代码块、不要解释。
@@ -181,19 +220,26 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
         val message = choice?.get("message")?.jsonObject
         val finishReason = choice?.get("finish_reason")?.jsonPrimitive?.contentOrNull
 
-        // 推理模型有时把内容放在 reasoning_content，或 content 为空串
-        val content = sequenceOf(
-            message?.get("content")?.jsonPrimitive?.contentOrNull,
-            message?.get("reasoning_content")?.jsonPrimitive?.contentOrNull,
-        ).firstOrNull { !it.isNullOrBlank() }
-            ?: throw ModelException(
-                when (finishReason) {
-                    "length" -> "模型输出被截断（推理占满了预算），请缩短提示词或减少勾选的大类"
-                    else -> "模型没有返回分析结果（finish_reason=${finishReason ?: "未知"}），请重试"
-                },
-            )
+        val content = message?.get("content")?.jsonPrimitive?.contentOrNull
+        if (!content.isNullOrBlank()) {
+            return parseGroupsFromContent(content, kinds)
+        }
 
-        return parseGroupsFromContent(content, kinds)
+        // 正文为空：推理模型常把输出预算烧在 reasoning 上。
+        // reasoning 里偶尔会留下草稿 JSON，能解析就用，否则明确报错——绝不把思考过程当答案。
+        val reasoning = message?.get("reasoning_content")?.jsonPrimitive?.contentOrNull
+        if (!reasoning.isNullOrBlank() && reasoning.contains('{')) {
+            runCatching { return parseGroupsFromContent(reasoning, kinds) }
+        }
+
+        throw ModelException(
+            if (finishReason == "length") {
+                "模型的思考过程用光了输出预算（finish_reason=length）。已自动拆小再试仍失败，" +
+                    "建议换非推理模型，或把提示词再缩短一些"
+            } else {
+                "模型没有返回正文（finish_reason=${finishReason ?: "未知"}），请重试"
+            },
+        )
     }
 
     /** 兼容两种返回：嵌套 `{大类:{子类:[...]}}` 与平铺 `{子类:[...]}`。 */

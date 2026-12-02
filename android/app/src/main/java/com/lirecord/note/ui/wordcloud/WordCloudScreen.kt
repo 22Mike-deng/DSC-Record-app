@@ -523,7 +523,7 @@ private fun AiAnalysisDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (state.total > 1) {
-                                "正在分析第 ${state.step}/${state.total} 段…"
+                                "正在分析（已完成 ${state.step}/${state.total} 段，并发进行）…"
                             } else {
                                 "正在分析…"
                             },

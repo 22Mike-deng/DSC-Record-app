@@ -2,7 +2,7 @@
 
 **一款完全离线的 Android 应用，用来归档 AIGC 图片与视频作品的「标题、访问链接、生成提示词」。**
 
-应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.15` ｜ 平台：Android 8.0+
+应用内名称：**DSC-Record** ｜ 包名：`com.lirecord.note` ｜ 当前版本：`DSC-Record-app-v1.0.16` ｜ 平台：Android 8.0+
 
 > 应用显示名称已统一为 DSC-Record。包名 `com.lirecord.note`、数据库文件名与部分代码标识符仍沿用早期命名，属于技术标识，不影响使用。
 
@@ -52,8 +52,8 @@ DSC-Record-app 只做一件事——把一次创作压缩成一条记录：**作
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | `1.0.15`（versionCode `16`） |
-| 版本标签 | `DSC-Record-app-v1.0.15` |
+| 版本 | `1.0.16`（versionCode `17`） |
+| 版本标签 | `DSC-Record-app-v1.0.16` |
 | 应用 ID | `com.lirecord.note` |
 | 安装包下载 | [GitHub Releases](https://github.com/22Mike-deng/DSC-Record-app/releases/latest) |
 | 历史归档 | `releases/latest/` 当前版本，`releases/history/` 历次版本（见 [归档说明](releases/README.md)） |
@@ -139,6 +139,7 @@ ui-preview/                   可交互原型（React + Vite）
 
 | 版本 | 说明 |
 | --- | --- |
+| `DSC-Record-app-v1.0.16` | 修复推理模型分析长提示词失败（把思考过程当答案）；分段缩到 800 字并改为并发（上限 3 路），失败自动对半拆；输出预算提到 6000。新增 2 个推理模型用例，共 133 例通过。 |
 | `DSC-Record-app-v1.0.15` | 修复 AI 分析解析：模型用 ```json 包裹、前后带解释文字、末尾多余逗号都能正确取出 JSON，不再误报「不是 JSON 结果」。新增 9 个解析测试，共 131 例通过。 |
 | `DSC-Record-app-v1.0.14` | AI 分析支持长提示词自动分段（显示第 x/y 段进度），兼容推理模型的 reasoning_content，截断时给出明确原因；修复图片解码（inJustDecodeBounds 返回值误判）导致的分割/压缩无法载入；工具页恢复。新增 5 个单元测试，共 122 例通过。 |
 | `DSC-Record-app-v1.0.13` | 词云库支持自定义子类（+ 子类 / 长按删除）；AI 分析可勾选允许归类的大类，多选时由模型判断归属；AI 请求读超时放宽到 180 秒。 |
