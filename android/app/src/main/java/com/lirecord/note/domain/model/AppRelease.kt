@@ -20,6 +20,14 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.15",
+            date = "2026-12-02",
+            highlights = listOf(
+                "修复 AI 分析结果解析：模型用 ```json 包裹时不再报「不是 JSON 结果」",
+                "兼容前后带解释文字、末尾多余逗号等常见格式，失败时提示里带上原文片段",
+            ),
+        ),
+        AppRelease(
             version = "1.0.14",
             date = "2026-12-02",
             highlights = listOf(

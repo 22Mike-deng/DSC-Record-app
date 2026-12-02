@@ -198,19 +198,45 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
 
     /** 兼容两种返回：嵌套 `{大类:{子类:[...]}}` 与平铺 `{子类:[...]}`。 */
     internal fun parseGroupsFromContent(content: String, kinds: List<KeywordKind>): List<AnalyzedGroup> {
-        val cleaned = content
-            .substringAfter("```json", content)
-            .substringAfter("```", content)
-            .substringBeforeLast("```")
-            .trim()
-        val start = cleaned.indexOf('{')
-        val end = cleaned.lastIndexOf('}')
-        if (start < 0 || end <= start) throw ModelException("模型返回的不是 JSON 结果")
+        // 模型可能：直接给 JSON / 包在 ```json 里 / 前后带解释文字。
+        // 统一做法：从每个候选文本里截取第一个 { 到最后一个 }，逐个尝试解析。
+        val candidates = linkedSetOf<String>()
+        content.extractJsonObject()?.let { candidates.add(it) }
+        FENCE.findAll(content).forEach { match ->
+            match.groupValues[1].extractJsonObject()?.let { candidates.add(it) }
+        }
 
-        val obj = runCatching {
-            json.parseToJsonElement(cleaned.substring(start, end + 1)).jsonObject
-        }.getOrElse { throw ModelException("模型返回的 JSON 无法解析") }
+        candidates.forEach { candidate ->
+            val obj = runCatching { json.parseToJsonElement(candidate).jsonObject }
+                // 常见修复：末尾多余逗号
+                .recoverCatching {
+                    json.parseToJsonElement(candidate.replace(TRAILING_COMMA, "$1")).jsonObject
+                }
+                .getOrNull()
+                ?: return@forEach
 
+            val groups = buildGroups(obj, kinds)
+            if (groups.isNotEmpty()) return groups
+        }
+
+        val snippet = content.replace("\n", " ").take(80)
+        throw ModelException(
+            "模型没有按 JSON 格式返回（前 80 字：$snippet），可以直接再点一次重新分析",
+        )
+    }
+
+    /** 截取第一个 `{` 到最后一个 `}`；找不到或顺序不对返回 null。 */
+    private fun String.extractJsonObject(): String? {
+        val start = indexOf('{')
+        val end = lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return substring(start, end + 1)
+    }
+
+    private fun buildGroups(
+        obj: JsonObject,
+        kinds: List<KeywordKind>,
+    ): List<AnalyzedGroup> {
         val groups = mutableListOf<AnalyzedGroup>()
         obj.forEach { (key, value) ->
             val kindByLabel = kinds.firstOrNull { it.label == key.trim() }
@@ -221,11 +247,10 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
                     addGroup(groups, kindByLabel, categoryLabel, array)
                 }
             } else if (value is JsonArray) {
+                // 平铺格式：{子类:[...]}，归到第一个大类
                 addGroup(groups, kinds.first(), key, value)
             }
         }
-
-        if (groups.isEmpty()) throw ModelException("没有识别出关键词，换个提示词再试")
         return groups
     }
 
@@ -258,5 +283,7 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```")
+        val TRAILING_COMMA = Regex(",\\s*([}\\]])")
     }
 }
