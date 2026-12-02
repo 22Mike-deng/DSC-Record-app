@@ -229,6 +229,19 @@ class WordCloudViewModel(
 
     fun removeJob(id: String) = jobManager.remove(id)
 
+    /** 用同一条提示词与原大类再投一次，类似对话里的「重试」。 */
+    fun resubmit(jobId: String) {
+        viewModelScope.launch {
+            val job = jobManager.findJob(jobId) ?: return@launch
+            jobManager.submit(
+                prompt = job.prompt,
+                kinds = job.kinds,
+                customCategories = customCategories,
+            )
+            _messages.trySend("已按原提示词重新投递")
+        }
+    }
+
     fun clearFinishedJobs() = jobManager.clearFinished()
 
     /** 把某条任务的结果按「大类 + 子类」写入词云库，写入后该任务从任务栏移除。 */

@@ -11,9 +11,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -29,10 +31,15 @@ class AnalysisJobManager(
     private val analyzer: KeywordAnalyzer,
     private val modelConfigStore: ModelConfigStore,
     private val repository: AnalysisJobRepository,
+    private val foreground: AnalysisForeground = NoopAnalysisForeground,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runners = mutableMapOf<String, Job>()
+
+    /** 正在跑的任务数：前台服务据此决定何时收通知、何时自停。 */
+    private val _activeCount = MutableStateFlow(0)
+    val activeCount: StateFlow<Int> = _activeCount.asStateFlow()
 
     /** 内存里的实时进度：jobId -> (已完成段, 总段数)。 */
     private val liveProgress = MutableStateFlow<Map<String, Pair<Int, Int>>>(emptyMap())
@@ -72,6 +79,9 @@ class AnalysisJobManager(
         )
 
         runners[jobId] = scope.launch {
+            _activeCount.update { it + 1 }
+            // 一有任务就挂前台身份，避免切后台后被系统限流/回收
+            foreground.start()
             try {
                 repository.upsert(job)
                 repository.upsert(
@@ -118,6 +128,8 @@ class AnalysisJobManager(
             } finally {
                 liveProgress.update { it - jobId }
                 runners.remove(jobId)
+                val remaining = _activeCount.updateAndGet { (it - 1).coerceAtLeast(0) }
+                if (remaining == 0) foreground.stop()
             }
         }
         return jobId

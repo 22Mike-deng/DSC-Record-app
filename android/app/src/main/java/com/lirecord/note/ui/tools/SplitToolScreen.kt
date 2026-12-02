@@ -7,11 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,16 +20,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,11 +43,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.lirecord.note.data.image.CompressFormatKind
 import com.lirecord.note.data.image.ImageLoader
 import com.lirecord.note.data.image.ImageSplitter
@@ -58,11 +60,21 @@ import com.lirecord.note.data.image.SplitMode
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.PrimaryButton
 import com.lirecord.note.ui.theme.LocalLiColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 预览网格的列数，固定 3 列与九宫格一致，便于用户对上位置。 */
+private const val PREVIEW_COLUMNS = 3
 
 /**
  * 图片分割：选图 → 选模式 → 生成 → 手动保存。
  *
  * 生成后不会自动落盘，用户先看效果再决定存不存。
+ *
+ * 预览区刻意不使用 LazyVerticalGrid：外层是 `verticalScroll` 的 Column，同方向嵌套
+ * 滚动容器会出现高度测量异常（预览被截断、只显示一行、滚动打架）。这里用
+ * `chunked(PREVIEW_COLUMNS)` + `Row` 自行排版，高度由内容决定，不再参与滚动。
  */
 @Composable
 fun SplitToolScreen(onBack: () -> Unit) {
@@ -76,6 +88,8 @@ fun SplitToolScreen(onBack: () -> Unit) {
     var freeCount by remember { mutableStateOf(3) }
     var parts by remember { mutableStateOf<List<Pair<String, Bitmap>>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
+    // 全屏预览的下标，null 表示弹窗关闭
+    var previewIndex by remember { mutableStateOf<Int?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -90,6 +104,7 @@ fun SplitToolScreen(onBack: () -> Unit) {
             } else {
                 source = bitmap
                 parts = emptyList()
+                previewIndex = null
             }
         }
     }
@@ -124,7 +139,7 @@ fun SplitToolScreen(onBack: () -> Unit) {
                 )
             } else {
                 Image(
-                    bitmap = current.asImageBitmap(),
+                    bitmap = remember(current) { current.asImageBitmap() },
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -172,6 +187,7 @@ fun SplitToolScreen(onBack: () -> Unit) {
                             messenger.show("分割失败：${it.message ?: "未知错误"}")
                             emptyList()
                         }
+                        previewIndex = null
                         busy = false
                     },
                     enabled = !busy,
@@ -179,27 +195,11 @@ fun SplitToolScreen(onBack: () -> Unit) {
                 )
 
                 if (parts.isNotEmpty()) {
-                    ToolSection("预览（共 ${parts.size} 张）") {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(240.dp),
-                        ) {
-                            itemsIndexed(parts) { _, item ->
-                                Image(
-                                    bitmap = item.second.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(10.dp)),
-                                )
-                            }
-                        }
+                    ToolSection("预览（共 ${parts.size} 张，点击可放大）") {
+                        SplitPartGrid(
+                            parts = parts,
+                            onOpen = { index -> previewIndex = index },
+                        )
                     }
 
                     PrimaryButton(
@@ -235,6 +235,238 @@ fun SplitToolScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    val openIndex = previewIndex
+    if (openIndex != null && parts.isNotEmpty()) {
+        SplitPreviewDialog(
+            parts = parts,
+            index = openIndex.coerceIn(0, parts.lastIndex),
+            onIndexChange = { previewIndex = it },
+            onDismiss = { previewIndex = null },
+        )
+    }
+}
+
+/**
+ * 固定 3 列的分割结果网格。
+ *
+ * 用 `chunked` + `Row` 手工排版，不引入任何滚动容器，整块高度等于内容高度，
+ * 9 宫格 3 行都完整可见（外层页面滚动即可看全）。
+ */
+@Composable
+private fun SplitPartGrid(
+    parts: List<Pair<String, Bitmap>>,
+    onOpen: (Int) -> Unit,
+) {
+    val rows = remember(parts) { parts.chunked(PREVIEW_COLUMNS) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEachIndexed { rowIndex, rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowItems.forEachIndexed { columnIndex, item ->
+                    val globalIndex = rowIndex * PREVIEW_COLUMNS + columnIndex
+                    SplitPartThumbnail(
+                        name = item.first,
+                        bitmap = item.second,
+                        onClick = { onOpen(globalIndex) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // 最后一行不足 3 个时补空位，保证每个格子等宽（不会把 2 张拉成 2 等分）
+                repeat(PREVIEW_COLUMNS - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** 单个分割块缩略图：正方形格子 + 圆角，右下角叠加名称标签。 */
+@Composable
+private fun SplitPartThumbnail(
+    name: String,
+    bitmap: Bitmap,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLiColors.current
+    // 缓存 ImageBitmap，避免每次重组都重新包装一遍
+    val image = remember(name, bitmap) { bitmap.asImageBitmap() }
+    // 正方形块裁切填满；非正方形块（如三列分割的 3:1 宽条）改用 Fit，
+    // 否则左右被裁掉一半，根本看不出是哪一块。留白用底色兜住。
+    val isSquare = bitmap.width == bitmap.height
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.soft)
+            .clickable(onClick = onClick),
+    ) {
+        Image(
+            bitmap = image,
+            contentDescription = name,
+            contentScale = if (isSquare) ContentScale.Crop else ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0x99000000))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/**
+ * 单块全屏预览：深色背景、图片等比完整显示，支持上一张/下一张循环切换。
+ *
+ * 点击图片以外的区域关闭；顶部显示名称与像素尺寸，右上角也可关闭。
+ */
+@Composable
+private fun SplitPreviewDialog(
+    parts: List<Pair<String, Bitmap>>,
+    index: Int,
+    onIndexChange: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val total = parts.size
+    if (total == 0) return
+    val safeIndex = index.coerceIn(0, total - 1)
+    val (name, bitmap) = parts[safeIndex]
+    val image = remember(name, bitmap) { bitmap.asImageBitmap() }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xF2000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "$name · ${bitmap.width}×${bitmap.height}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${safeIndex + 1} / $total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xB3FFFFFF),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x33FFFFFF))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                // 图片区域吞掉点击，只有点到这里以外才关闭弹窗
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = image,
+                        contentDescription = name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                if (total > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PreviewNavButton(
+                            icon = Icons.Filled.ChevronLeft,
+                            contentDescription = "上一张",
+                            onClick = { onIndexChange((safeIndex - 1 + total) % total) },
+                        )
+                        Text(
+                            text = "上一张 / 下一张（可循环）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xB3FFFFFF),
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                        )
+                        PreviewNavButton(
+                            icon = Icons.Filled.ChevronRight,
+                            contentDescription = "下一张",
+                            onClick = { onIndexChange((safeIndex + 1) % total) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 全屏预览底部的翻页圆钮。 */
+@Composable
+private fun PreviewNavButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color(0x33FFFFFF))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -300,4 +532,3 @@ private fun Stepper(value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
         }
     }
 }
-

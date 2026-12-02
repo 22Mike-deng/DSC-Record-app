@@ -12,12 +12,10 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import android.media.ExifInterface
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
+import java.io.OutputStream
 
 /** 解码上限，避免大图直接把内存打爆。 */
 private const val MAX_SIDE = 2400
@@ -205,26 +203,51 @@ object ImageCompressor {
     fun decode(bytes: ByteArray): Bitmap? =
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
 
-    /** 供大小展示：1.2 MB / 340 KB。 */
-    fun formatSize(bytes: Long): String = when {
-        bytes >= 1024 * 1024 -> String.format("%.2f MB", bytes / 1024.0 / 1024.0)
-        bytes >= 1024 -> String.format("%.0f KB", bytes / 1024.0)
-        else -> "$bytes B"
-    }
+    /** 供大小展示：1.2 MB / 340 KB。格式化逻辑统一放在 [CompressStats]，避免多处各写一套。 */
+    fun formatSize(bytes: Long): String = CompressStats.formatSize(bytes)
 }
 
 object MediaStoreSaver {
 
     private const val RELATIVE_DIR = "Pictures/DSC-Record"
 
-    /** 保存到相册，返回可访问的 Uri；失败返回 null。 */
+    /**
+     * 保存到相册，返回可访问的 Uri；失败返回 null。
+     *
+     * 注意：这里会以 `quality = 100` 重新编码，适合无损用途（如图片分割输出的 PNG）。
+     * 如果手上已经是「按指定质量压好的字节」，请用 [saveBytes]，否则落盘体积会与
+     * 界面上展示的「压缩后 X KB」不一致。
+     */
     fun save(
         context: Context,
         bitmap: Bitmap,
         displayName: String,
         format: CompressFormatKind,
-    ): Uri? {
-        return runCatching {
+    ): Uri? = insertAndWrite(context, displayName, format) { stream ->
+        bitmap.compress(format.toBitmapFormat(), 100, stream)
+    }
+
+    /**
+     * 直接把已编码字节写入相册，避免二次编码导致体积与展示值不一致。
+     *
+     * 压缩工具走这条路径：写进相册的就是屏幕上「压缩后 X KB」对应的那份字节。
+     */
+    fun saveBytes(
+        context: Context,
+        bytes: ByteArray,
+        displayName: String,
+        format: CompressFormatKind,
+    ): Uri? = insertAndWrite(context, displayName, format) { stream ->
+        stream.write(bytes)
+    }
+
+    /** [save] 与 [saveBytes] 共用的 MediaStore 插入与收尾流程，避免两处各写一遍。 */
+    private fun insertAndWrite(
+        context: Context,
+        displayName: String,
+        format: CompressFormatKind,
+        write: (OutputStream) -> Unit,
+    ): Uri? = runCatching {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$displayName.${format.extension}")
             put(MediaStore.Images.Media.MIME_TYPE, format.mime)
@@ -238,9 +261,13 @@ object MediaStoreSaver {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return@runCatching null
 
-        resolver.openOutputStream(uri)?.use { stream ->
-            bitmap.compress(format.toBitmapFormat(), 100, stream)
+        // 拿不到输出流时直接把刚插入的空条目删掉，别在相册里留一个空文件
+        // 却对外返回 uri（界面会误报「已保存」）。
+        val stream = resolver.openOutputStream(uri) ?: run {
+            resolver.delete(uri, null, null)
+            return@runCatching null
         }
+        stream.use(write)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             values.clear()
@@ -248,19 +275,5 @@ object MediaStoreSaver {
             resolver.update(uri, values, null, null)
         }
         uri
-        }.getOrNull()
-    }
-
-    /** API 28 及以下的兜底：直接写到公共 Pictures 目录。 */
-    fun saveLegacy(bitmap: Bitmap, displayName: String, format: CompressFormatKind): File? =
-        runCatching {
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                "DSC-Record",
-            )
-            if (!dir.exists()) dir.mkdirs()
-            val file = File(dir, "$displayName.${format.extension}")
-            FileOutputStream(file).use { bitmap.compress(format.toBitmapFormat(), 100, it) }
-            file
-        }.getOrNull()
+    }.getOrNull()
 }

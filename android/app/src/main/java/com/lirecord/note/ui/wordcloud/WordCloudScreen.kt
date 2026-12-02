@@ -96,6 +96,9 @@ fun WordCloudScreen(
     var showBulk by remember { mutableStateOf(false) }
     var showAi by remember { mutableStateOf(false) }
     var showClear by remember { mutableStateOf(false) }
+    // 存 id 而不是对象：详情打开期间进度、状态还能跟着更新
+    var detailJobId by remember { mutableStateOf<String?>(null) }
+    val detailJob = detailJobId?.let { id -> jobs.firstOrNull { it.id == id } }
     var showAddCategory by remember { mutableStateOf(false) }
     var removeCategoryCode by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -202,6 +205,7 @@ fun WordCloudScreen(
             Spacer(Modifier.height(12.dp))
             AnalysisJobPanel(
                 jobs = jobs,
+                onOpen = { detailJobId = it },
                 onCancel = viewModel::cancelJob,
                 onRemove = viewModel::removeJob,
                 onImport = viewModel::importJob,
@@ -277,6 +281,25 @@ fun WordCloudScreen(
                 viewModel.importBulk(text)
             },
             onDismiss = { showBulk = false },
+        )
+    }
+
+    detailJob?.let { job ->
+        JobDetailDialog(
+            job = job,
+            onResubmit = {
+                viewModel.resubmit(job.id)
+                detailJobId = null
+            },
+            onImport = {
+                viewModel.importJob(job.id)
+                detailJobId = null
+            },
+            onRemove = {
+                viewModel.removeJob(job.id)
+                detailJobId = null
+            },
+            onDismiss = { detailJobId = null },
         )
     }
 
@@ -551,6 +574,7 @@ private fun NewAnalysisDialog(
 @Composable
 private fun AnalysisJobPanel(
     jobs: List<AnalysisJob>,
+    onOpen: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     onImport: (String) -> Unit,
@@ -588,7 +612,13 @@ private fun AnalysisJobPanel(
         Spacer(Modifier.height(8.dp))
 
         jobs.forEach { job ->
-            JobRow(job = job, onCancel = onCancel, onRemove = onRemove, onImport = onImport)
+            JobRow(
+                job = job,
+                onOpen = { onOpen(job.id) },
+                onCancel = onCancel,
+                onRemove = onRemove,
+                onImport = onImport,
+            )
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -597,6 +627,7 @@ private fun AnalysisJobPanel(
 @Composable
 private fun JobRow(
     job: AnalysisJob,
+    onOpen: () -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     onImport: (String) -> Unit,
@@ -609,6 +640,8 @@ private fun JobRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surface)
+            // 整行可点：打开详情看提示词原文与结果
+            .clickable(onClick = onOpen)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -711,3 +744,175 @@ private fun formatElapsed(ms: Long): String {
     val seconds = totalSeconds % 60
     return "%02d:%02d".format(minutes, seconds)
 }
+
+/** 任务详情：看提示词原文、结果，并可就地重试或导入。 */
+@Composable
+private fun JobDetailDialog(
+    job: AnalysisJob,
+    onResubmit: () -> Unit,
+    onImport: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalLiColors.current
+    val clipboard = LocalClipboardManager.current
+    val elapsed = rememberElapsedMs(job)
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
+                .padding(18.dp)
+                .heightIn(max = 640.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "任务详情",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatElapsed(elapsed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textFaint,
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = AnalysisJob.labelOf(job.kinds),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.primarySoft)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = statusLine(job),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (job.status) {
+                        AnalysisJobStatus.FAILED -> colors.danger
+                        AnalysisJobStatus.SUCCESS -> colors.success
+                        else -> colors.textSecondary
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = job.startedAt?.let { "开始于 ${formatDateTime(it)}" }
+                    ?: "创建于 ${formatDateTime(job.createdAt)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textFaint,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "提示词（${job.prompt.length} 字）",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                JobAction(text = "复制") {
+                    clipboard.setText(AnnotatedString(job.prompt))
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = job.prompt.ifBlank { "（空提示词）" },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textPrimary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.soft)
+                    .padding(10.dp),
+            )
+
+            if (job.groups.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "结果 · ${job.totalKeywords} 个关键词",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.textSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    JobAction(text = "复制全部") {
+                        val text = job.groups.joinToString("\n\n") { group ->
+                            "【${group.kind.label} / ${group.categoryLabel}】\n" +
+                                KeywordImportParser.toBulkText(group.items)
+                        }
+                        clipboard.setText(AnnotatedString(text))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                job.groups.forEach { group ->
+                    Text(
+                        text = "${group.kind.label} · ${group.categoryLabel}（${group.items.size}）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                    )
+                    Text(
+                        text = group.items.joinToString("、"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(
+                    text = "再分析一次",
+                    onClick = onResubmit,
+                    modifier = Modifier.weight(1f),
+                )
+                if (job.status == AnalysisJobStatus.SUCCESS) {
+                    PrimaryButton(
+                        text = "导入",
+                        onClick = onImport,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "删除任务",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRemove)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+                Text(
+                    text = "关闭",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textFaint,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatDateTime(millis: Long): String =
+    java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(millis))

@@ -12,6 +12,7 @@ import com.lirecord.note.data.local.datastore.SearchHistoryStore
 import com.lirecord.note.data.keyword.AnalysisJobManager
 import com.lirecord.note.data.keyword.AnalysisJobRepository
 import com.lirecord.note.data.keyword.KeywordAnalyzer
+import com.lirecord.note.data.keyword.ServiceAnalysisForeground
 import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.data.repository.OfflineKeywordRepository
 import com.lirecord.note.domain.repository.KeywordRepository
@@ -55,7 +56,7 @@ class AppContainer(context: Context) {
      */
     private val aiClient = httpClient.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(300, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.SECONDS)
         .build()
@@ -76,7 +77,13 @@ class AppContainer(context: Context) {
 
     /** 后台分析任务队列：投递后即脱离页面运行，结果落库。 */
     private val analysisJobRepository = AnalysisJobRepository(database.analysisJobDao())
-    val analysisJobManager = AnalysisJobManager(keywordAnalyzer, modelConfigStore, analysisJobRepository)
+    val analysisJobManager = AnalysisJobManager(
+        analyzer = keywordAnalyzer,
+        modelConfigStore = modelConfigStore,
+        repository = analysisJobRepository,
+        // 任务期间挂前台服务，切到别的应用也不会被掐断
+        foreground = ServiceAnalysisForeground(appContext),
+    )
 
     /** 图片/视频共用作品页，选中类型在应用级共享。 */
     val recordsSelection = RecordsSelection()

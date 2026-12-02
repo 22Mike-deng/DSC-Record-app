@@ -111,8 +111,10 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
     ): List<AnalyzedGroup> = try {
         analyzeChunk(config, chunk, kinds, customCategories)
     } catch (error: ModelException) {
-        val budgetExhausted = error.message.orEmpty().contains("输出预算")
-        if (budgetExhausted && depth < 2 && chunk.length > 300) {
+        val retryable = error.message.orEmpty().let {
+            it.contains("输出预算") || it.contains("拆小重试")
+        }
+        if (retryable && depth < 3 && chunk.length > 300) {
             val middle = chunk.length / 2
             analyzeChunkSafely(config, chunk.substring(0, middle), kinds, customCategories, depth + 1) +
                 analyzeChunkSafely(config, chunk.substring(middle), kinds, customCategories, depth + 1)
@@ -151,7 +153,17 @@ class KeywordAnalyzer(private val client: OkHttpClient) {
             }
 
             return parseGroups(body, kinds)
-        }.getOrElse { throw it }
+        }.getOrElse { error ->
+            throw when (error) {
+                is ModelException -> error
+                // OkHttp 超时抛的是 InterruptedIOException，message 只有 "timeout"，用户看不懂
+                is java.io.InterruptedIOException ->
+                    ModelException("单段响应超时（${chunk.length} 字），正在拆小重试")
+                is java.io.IOException ->
+                    ModelException("网络请求中断，正在重试：${error.message ?: "未知原因"}")
+                else -> ModelException(error.message ?: "分析失败")
+            }
+        }
     }
 
     private fun buildPayload(
