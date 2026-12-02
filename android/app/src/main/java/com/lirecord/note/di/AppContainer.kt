@@ -10,6 +10,7 @@ import com.lirecord.note.data.local.datastore.ModelConfigStore
 import com.lirecord.note.data.local.datastore.ToolIconStore
 import com.lirecord.note.data.local.datastore.SearchHistoryStore
 import com.lirecord.note.data.keyword.AnalysisJobManager
+import com.lirecord.note.data.keyword.AnalysisJobRepository
 import com.lirecord.note.data.keyword.KeywordAnalyzer
 import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.data.repository.OfflineKeywordRepository
@@ -73,8 +74,9 @@ class AppContainer(context: Context) {
     val keywordCategoryStore = KeywordCategoryStore(appContext)
     val keywordAnalyzer = KeywordAnalyzer(aiClient)
 
-    /** 后台分析任务队列：投递后即脱离页面运行。 */
-    val analysisJobManager = AnalysisJobManager(keywordAnalyzer, modelConfigStore)
+    /** 后台分析任务队列：投递后即脱离页面运行，结果落库。 */
+    private val analysisJobRepository = AnalysisJobRepository(database.analysisJobDao())
+    val analysisJobManager = AnalysisJobManager(keywordAnalyzer, modelConfigStore, analysisJobRepository)
 
     /** 图片/视频共用作品页，选中类型在应用级共享。 */
     val recordsSelection = RecordsSelection()

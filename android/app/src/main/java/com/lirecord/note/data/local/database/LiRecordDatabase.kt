@@ -13,7 +13,9 @@ import com.lirecord.note.data.local.dao.CategoryDao
 import com.lirecord.note.data.local.dao.RecordDao
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
+import com.lirecord.note.data.local.dao.AnalysisJobDao
 import com.lirecord.note.data.local.dao.KeywordDao
+import com.lirecord.note.data.local.entity.AnalysisJobEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
 import com.lirecord.note.data.local.entity.KeywordEntity
 
@@ -28,8 +30,9 @@ import com.lirecord.note.data.local.entity.KeywordEntity
         AlbumEntity::class,
         CreationRecordEntity::class,
         KeywordEntity::class,
+        AnalysisJobEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -39,6 +42,7 @@ abstract class LiRecordDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun albumDao(): AlbumDao
     abstract fun keywordDao(): KeywordDao
+    abstract fun analysisJobDao(): AnalysisJobDao
 
     companion object {
         const val NAME = "lirecord.db"
@@ -70,9 +74,31 @@ abstract class LiRecordDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 → v4：新增后台分析任务表，用于持久化分析历史。 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `analysis_jobs` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`prompt` TEXT NOT NULL, " +
+                        "`prompt_preview` TEXT NOT NULL, " +
+                        "`kinds` TEXT NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`started_at` INTEGER, " +
+                        "`finished_at` INTEGER, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`completed_chunks` INTEGER NOT NULL, " +
+                        "`total_chunks` INTEGER NOT NULL, " +
+                        "`result_json` TEXT, " +
+                        "`error` TEXT, " +
+                        "PRIMARY KEY(`id`))",
+                )
+            }
+        }
+
         fun build(context: Context): LiRecordDatabase =
             Room.databaseBuilder(context, LiRecordDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

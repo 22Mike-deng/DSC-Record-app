@@ -233,9 +233,9 @@ class WordCloudViewModel(
 
     /** 把某条任务的结果按「大类 + 子类」写入词云库，写入后该任务从任务栏移除。 */
     fun importJob(id: String) {
-        val job = jobManager.job(id) ?: return
-        if (job.status != AnalysisJobStatus.SUCCESS) return
         viewModelScope.launch {
+            val job = jobManager.findJob(id) ?: return@launch
+            if (job.status != AnalysisJobStatus.SUCCESS) return@launch
             var added = 0
             job.groups.forEach { group ->
                 added += repository.addAll(group.kind, group.categoryCode, group.items)

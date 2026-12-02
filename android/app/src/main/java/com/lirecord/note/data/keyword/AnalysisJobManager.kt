@@ -9,8 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -20,21 +22,39 @@ import java.util.UUID
  *
  * - 任务跑在自己的作用域里，退出页面/关闭弹窗都不会中断；
  * - 允许多条同时提交，各自独立推进；
- * - 结果留在内存里，供「任务栏」随时查看并导入，导入后不影响其他任务。
- *
- * 注意：进程被系统杀掉后任务会丢失（结果没有落库），这是有意的取舍：
- * 关键词本身会入库，任务只是过程。
+ * - 状态与结果落库（[AnalysisJobRepository]），重启应用后历史仍在；
+ * - 运行中的分段进度只放内存，避免频繁写库。
  */
 class AnalysisJobManager(
     private val analyzer: KeywordAnalyzer,
     private val modelConfigStore: ModelConfigStore,
+    private val repository: AnalysisJobRepository,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runners = mutableMapOf<String, Job>()
 
-    private val _jobs = MutableStateFlow<List<AnalysisJob>>(emptyList())
-    val jobs: StateFlow<List<AnalysisJob>> = _jobs.asStateFlow()
+    /** 内存里的实时进度：jobId -> (已完成段, 总段数)。 */
+    private val liveProgress = MutableStateFlow<Map<String, Pair<Int, Int>>>(emptyMap())
+
+    val jobs: StateFlow<List<AnalysisJob>> = combine(
+        repository.observe(),
+        liveProgress,
+    ) { stored, live ->
+        stored.map { job ->
+            val progress = live[job.id] ?: return@map job
+            job.copy(
+                status = AnalysisJobStatus.RUNNING,
+                completedChunks = progress.first,
+                totalChunks = progress.second,
+            )
+        }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        // 上次进程被杀时留下的"分析中"任务，启动即标为中断
+        scope.launch { repository.recoverInterrupted() }
+    }
 
     fun submit(
         prompt: String,
@@ -45,49 +65,58 @@ class AnalysisJobManager(
         val preview = prompt.trim().replace(Regex("\\s+"), " ").take(40)
         val job = AnalysisJob(
             id = jobId,
+            prompt = prompt,
             promptPreview = preview,
             kinds = kinds,
             createdAt = System.currentTimeMillis(),
         )
-        _jobs.update { it + job }
 
         runners[jobId] = scope.launch {
-            update(jobId) {
-                it.copy(status = AnalysisJobStatus.RUNNING, startedAt = System.currentTimeMillis())
-            }
-            val config = modelConfigStore.current()
             try {
+                repository.upsert(job)
+                repository.upsert(
+                    job.copy(status = AnalysisJobStatus.RUNNING, startedAt = System.currentTimeMillis()),
+                )
+
+                val config = modelConfigStore.current()
                 val groups = analyzer.analyze(
                     config = config,
                     prompt = prompt,
                     kinds = kinds.toList(),
                     customCategories = customCategories,
                     onProgress = { done, total ->
-                        update(jobId) { it.copy(completedChunks = done, totalChunks = total) }
+                        liveProgress.update { it + (jobId to (done to total)) }
                     },
                 ).getOrThrow()
 
-                update(jobId) {
-                    it.copy(
+                repository.upsert(
+                    job.copy(
                         status = AnalysisJobStatus.SUCCESS,
-                        groups = groups,
+                        startedAt = job.createdAt,
                         finishedAt = System.currentTimeMillis(),
-                    )
-                }
+                        groups = groups,
+                        completedChunks = liveProgress.value[jobId]?.second ?: 1,
+                        totalChunks = liveProgress.value[jobId]?.second ?: 1,
+                    ),
+                )
             } catch (cancelled: CancellationException) {
-                update(jobId) {
-                    it.copy(status = AnalysisJobStatus.CANCELLED, finishedAt = System.currentTimeMillis())
-                }
+                repository.upsert(
+                    job.copy(
+                        status = AnalysisJobStatus.CANCELLED,
+                        finishedAt = System.currentTimeMillis(),
+                    ),
+                )
                 throw cancelled
             } catch (error: Exception) {
-                update(jobId) {
-                    it.copy(
+                repository.upsert(
+                    job.copy(
                         status = AnalysisJobStatus.FAILED,
-                        error = error.message ?: "分析失败",
                         finishedAt = System.currentTimeMillis(),
-                    )
-                }
+                        error = error.message ?: "分析失败",
+                    ),
+                )
             } finally {
+                liveProgress.update { it - jobId }
                 runners.remove(jobId)
             }
         }
@@ -96,34 +125,22 @@ class AnalysisJobManager(
 
     fun cancel(jobId: String) {
         runners.remove(jobId)?.cancel()
-        update(jobId) { job ->
-            if (job.isRunning) {
-                job.copy(status = AnalysisJobStatus.CANCELLED, finishedAt = System.currentTimeMillis())
-            } else {
-                job
-            }
-        }
     }
 
     fun remove(jobId: String) {
         runners.remove(jobId)?.cancel()
-        _jobs.update { list -> list.filterNot { it.id == jobId } }
+        liveProgress.update { it - jobId }
+        scope.launch { repository.delete(jobId) }
     }
 
     fun clearFinished() {
-        _jobs.update { list -> list.filter { it.isRunning } }
+        scope.launch { repository.clearFinished() }
     }
 
-    /** 导入后标记为已导入（从任务栏移除，避免重复导入）。 */
+    /** 导入后从历史里移除，避免重复导入。 */
     fun markImported(jobId: String) {
-        _jobs.update { list -> list.filterNot { it.id == jobId } }
+        scope.launch { repository.delete(jobId) }
     }
 
-    fun job(jobId: String): AnalysisJob? = _jobs.value.firstOrNull { it.id == jobId }
-
-    private fun update(jobId: String, transform: (AnalysisJob) -> AnalysisJob) {
-        _jobs.update { list ->
-            list.map { if (it.id == jobId) transform(it) else it }
-        }
-    }
+    suspend fun findJob(jobId: String): AnalysisJob? = repository.find(jobId)
 }

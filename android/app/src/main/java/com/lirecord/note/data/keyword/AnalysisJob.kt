@@ -18,6 +18,8 @@ enum class AnalysisJobStatus(val label: String) {
  */
 data class AnalysisJob(
     val id: String,
+    /** 提示词原文，便于回看或再次投递。 */
+    val prompt: String,
     val promptPreview: String,
     val kinds: Set<KeywordKind>,
     val createdAt: Long,

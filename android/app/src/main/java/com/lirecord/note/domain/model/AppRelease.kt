@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.18",
+            date = "2026-12-02",
+            highlights = listOf(
+                "分析任务落库：重启应用后任务栏里仍有历史任务与结果",
+                "历史任务可随时导入关键词，导入后自动移除",
+                "上次异常退出遗留的「分析中」任务会自动标为中断，不再一直转圈",
+            ),
+        ),
+        AppRelease(
             version = "1.0.17",
             date = "2026-12-02",
             highlights = listOf(
