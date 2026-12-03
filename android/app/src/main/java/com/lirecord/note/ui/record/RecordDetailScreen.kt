@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.rememberAsyncImagePainter
 import coil.compose.AsyncImage
 import com.lirecord.note.data.backup.BackupFileName
+import com.lirecord.note.data.image.LocalImageStore
 import com.lirecord.note.data.backup.BackupScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lirecord.note.domain.model.ImageRef
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.ui.components.ActionSheet
 import com.lirecord.note.ui.components.ConfirmDialog
@@ -186,7 +189,7 @@ fun RecordDetailScreen(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
-                            val painter = rememberAsyncImagePainter(imageUrls[page])
+                            val painter = rememberAsyncImagePainter(LocalImageStore.model(context, imageUrls[page]))
                             val painterState = painter.state
                             LaunchedEffect(painterState) {
                                 if (painterState is coil.compose.AsyncImagePainter.State.Success) {
@@ -218,7 +221,7 @@ fun RecordDetailScreen(
                             )
                         }
                     } else {
-                        val painter = rememberAsyncImagePainter(imageUrls.firstOrNull())
+                        val painter = rememberAsyncImagePainter(LocalImageStore.model(context, imageUrls.firstOrNull()))
                         val painterState = painter.state
                         LaunchedEffect(painterState) {
                             if (painterState is coil.compose.AsyncImagePainter.State.Success) {
@@ -368,49 +371,60 @@ fun RecordDetailScreen(
                 }
 
                 Spacer(Modifier.height(22.dp))
-                SectionHeader(title = "作品链接") {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showOpenLink = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "打开",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary,
-                        )
+                val localImage = ImageRef.isLocal(record.contentUrl)
+                if (localImage) {
+                    // 本地图片没有可复制的链接，这里说明它的存在方式即可
+                    SectionHeader(title = "图片来源") {}
+                    Spacer(Modifier.height(10.dp))
+                    LocalImageNote(
+                        placeholder = ImageRef.isPlaceholder(record.contentUrl),
+                        count = record.allImageUrls.size,
+                    )
+                } else {
+                    SectionHeader(title = "作品链接") {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showOpenLink = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "打开",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primary,
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                LinkCard(
-                    url = record.contentUrl,
-                    typeLabel = "${record.type.displayName}作品链接",
-                    onClick = { showOpenLink = true },
-                )
+                    Spacer(Modifier.height(10.dp))
+                    LinkCard(
+                        url = record.contentUrl,
+                        typeLabel = "${record.type.displayName}作品链接",
+                        onClick = { showOpenLink = true },
+                    )
 
-                // 多图记录：首图之外的其他链接也要列出来，否则只会看到一条链接。
-                if (record.allImageUrls.size > 1) {
-                    Spacer(Modifier.height(8.dp))
-                    record.allImageUrls.drop(1).forEachIndexed { index, extraUrl ->
-                        val position = index + 2
-                        ExtraLinkRow(
-                            label = "第 $position 张",
-                            url = extraUrl,
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(extraUrl))
-                                messenger.show("第 $position 张的链接已复制")
-                            },
-                        )
-                        Spacer(Modifier.height(6.dp))
+                    // 多图记录：首图之外的其他链接也要列出来，否则只会看到一条链接。
+                    if (record.allImageUrls.size > 1) {
+                        Spacer(Modifier.height(8.dp))
+                        record.allImageUrls.drop(1).forEachIndexed { index, extraUrl ->
+                            val position = index + 2
+                            ExtraLinkRow(
+                                label = "第 $position 张",
+                                url = extraUrl,
+                                onCopy = {
+                                    clipboard.setText(AnnotatedString(extraUrl))
+                                    messenger.show("第 $position 张的直链已复制")
+                                },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
                     }
                 }
 
@@ -739,5 +753,36 @@ private fun ExtraLinkRow(
                 color = colors.primary,
             )
         }
+    }
+}
+
+/** 本地图片说明：没有可复制的链接，只交代它存在哪、备份带不带。 */
+@Composable
+private fun LocalImageNote(placeholder: Boolean, count: Int) {
+    val colors = LocalLiColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.soft)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.PhotoLibrary,
+            contentDescription = null,
+            tint = colors.textFaint,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (placeholder) {
+                "这 $count 张图是本地图片，备份里只保留了位置，图片文件没有随备份导入"
+            } else {
+                "本地图片 $count 张，仅保存在本机；备份只带提示词，不含图片文件"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
     }
 }

@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.26",
+            date = "2026-12-03",
+            highlights = listOf(
+                "图片记录新增来源选择：粘贴链接，或直接从相册选图（最多 5 张）",
+                "相册图片会复制进应用，原图删了也不影响查看",
+                "本地图片不随备份导出，备份里用占位符标明此处原有图片",
+            ),
+        ),
+        AppRelease(
             version = "1.0.25",
             date = "2026-12-03",
             highlights = listOf(

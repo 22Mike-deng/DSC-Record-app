@@ -1,6 +1,7 @@
 package com.lirecord.note.data.repository
 
 import com.lirecord.note.data.local.RecordImageUrls
+import com.lirecord.note.data.image.LocalImageStore
 import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.entity.CreationRecordEntity
 import com.lirecord.note.data.local.toDomain
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.map
 
 class OfflineRecordRepository(
     private val database: LiRecordDatabase,
+    /** 可选：传入后删除记录时会顺带清理私有目录里的本地图片。 */
+    private val context: android.content.Context? = null,
 ) : RecordRepository {
 
     private val recordDao = database.recordDao()
@@ -93,6 +96,13 @@ class OfflineRecordRepository(
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
+            // 被替换/移除的本地图片及时清理，别让私有目录越攒越多
+            if (context != null) {
+                val before = listOf(current.record.contentUrl) +
+                    RecordImageUrls.decode(current.record.imageUrls)
+                val after = (listOf(prepared.contentUrl) + prepared.imageUrls).toSet()
+                LocalImageStore.deleteAll(context, before.filterNot { it in after })
+            }
             SaveResult.Success(id)
         } catch (error: Exception) {
             SaveResult.Failure("保存失败，请重试")
@@ -101,7 +111,16 @@ class OfflineRecordRepository(
 
     override suspend fun deleteRecord(id: Long): Boolean =
         try {
-            recordDao.deleteById(id) > 0
+            // 先取出图片地址，删完行之后再清文件，避免记录没了文件还留着
+            val existing = recordDao.getRecord(id)?.record
+            val deleted = recordDao.deleteById(id) > 0
+            if (deleted && existing != null && context != null) {
+                LocalImageStore.deleteAll(
+                    context,
+                    listOf(existing.contentUrl) + RecordImageUrls.decode(existing.imageUrls),
+                )
+            }
+            deleted
         } catch (error: Exception) {
             false
         }

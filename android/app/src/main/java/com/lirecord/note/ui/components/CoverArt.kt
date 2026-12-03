@@ -10,8 +10,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -21,6 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.lirecord.note.data.image.LocalImageStore
 import com.lirecord.note.domain.model.RecordType
 import kotlin.random.Random
 
@@ -47,9 +50,12 @@ fun RecordCover(
             paintGenerativeCover(seed)
         }
 
-        if (type == RecordType.IMAGE && !imageUrl.isNullOrBlank()) {
+        val context = LocalContext.current
+        // 本地图存的是 local:// 文件名，要换成 File 才能加载
+        val imageModel = remember(imageUrl) { LocalImageStore.model(context, imageUrl) }
+        if (type == RecordType.IMAGE && imageModel != null) {
             AsyncImage(
-                model = imageUrl,
+                model = imageModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),

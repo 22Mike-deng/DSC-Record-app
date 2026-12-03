@@ -10,6 +10,7 @@ import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
+import com.lirecord.note.domain.model.ImageRef
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.domain.repository.ImportSummary
 import com.lirecord.note.domain.validation.NameValidator
@@ -111,18 +112,20 @@ class JsonBackupRepository(
             albums = albums.map {
                 BackupAlbum(it.id, it.name, it.createdAt, it.updatedAt)
             },
-            records = records.map {
+            records = records.map { record ->
+                // 本地图片的文件只在本机，备份带不走，用占位符标明「这里原本有张图」
+                val extras = RecordImageUrls.decode(record.imageUrls)
                 BackupRecord(
-                    id = it.id,
-                    recordType = it.recordType.name,
-                    title = it.title,
-                    contentUrl = it.contentUrl,
-                    imageUrls = RecordImageUrls.decode(it.imageUrls),
-                    prompt = it.prompt,
-                    categoryId = it.categoryId,
-                    albumId = it.albumId,
-                    createdAt = it.createdAt,
-                    updatedAt = it.updatedAt,
+                    id = record.id,
+                    recordType = record.recordType.name,
+                    title = record.title,
+                    contentUrl = record.contentUrl.toBackupUrl(1),
+                    imageUrls = extras.mapIndexed { index, url -> url.toBackupUrl(index + 2) },
+                    prompt = record.prompt,
+                    categoryId = record.categoryId,
+                    albumId = record.albumId,
+                    createdAt = record.createdAt,
+                    updatedAt = record.updatedAt,
                 )
             },
         )
@@ -254,6 +257,9 @@ class JsonBackupRepository(
 
         return ImportSummary(addedRecords = added, skippedRecords = skipped, failedRecords = failed)
     }
+
+    /** 本地图片在备份里统一换成占位符；网络链接原样保留。 */
+    private fun String.toBackupUrl(index: Int): String = ImageRef.toBackupUrl(this, index)
 
     /** 分类/专辑时间缺失时回退到导入时刻，避免写入负数或倒序时间。 */
     private fun nowOrFallback(bundle: BackupBundle, backupId: Long, isCategory: Boolean): Long {

@@ -1,5 +1,8 @@
 package com.lirecord.note.ui.record
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -7,6 +10,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -41,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,11 +60,16 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.lirecord.note.data.link.LinkUrl
+import com.lirecord.note.data.image.LocalImageStore
+import com.lirecord.note.domain.model.ImageSource
 import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.components.AddRow
@@ -93,8 +104,33 @@ fun RecordEditorScreen(
     val previewState by viewModel.preview.collectAsStateWithLifecycle()
     val previewExtraIndex by viewModel.previewExtraIndex.collectAsStateWithLifecycle()
     val titleSuggestion by viewModel.titleSuggestion.collectAsStateWithLifecycle()
-    val messenger = LocalMessenger.current
     val context = LocalContext.current
+    val messenger = LocalMessenger.current
+    val scope = rememberCoroutineScope()
+
+    // 相册选图：pickTarget = null 表示首图，否则是「其他图片」的下标
+    var pickTarget by remember { mutableStateOf<Int?>(null) }
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val target = pickTarget
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { LocalImageStore.save(context, uri) }
+            if (saved == null) {
+                messenger.show("这张图片读不出来，换一张试试")
+            } else {
+                viewModel.setLocalImage(target, saved)
+            }
+            pickTarget = null
+        }
+    }
+    val pickLocalImage: (Int?) -> Unit = { index ->
+        pickTarget = index
+        imagePicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+    }
     val clipboard = LocalClipboardManager.current
 
     var showDiscard by remember { mutableStateOf(false) }
@@ -189,24 +225,58 @@ fun RecordEditorScreen(
             )
             Spacer(Modifier.height(16.dp))
 
-            LiTextField(
-                value = state.contentUrl,
-                onValueChange = viewModel::onUrlChange,
-                placeholder = "https://...",
-                label = if (state.type == RecordType.IMAGE) "图片链接 *" else "作品链接 *",
-                maxLength = 2048,
-                error = state.errors.contentUrl,
-                helper = "仅保存链接，不会上传或下载作品文件",
-                leadingIcon = Icons.Filled.Link,
-            )
-            if (state.contentUrl.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                LinkPreviewBar(
-                    type = state.type,
-                    url = state.contentUrl,
-                    onClick = { viewModel.requestPreview() },
+            if (state.type == RecordType.IMAGE) {
+                ImageSourceSwitch(
+                    current = state.imageSource,
+                    onChange = { next ->
+                        // 换来源时把本地文件一起清掉，避免私有目录留垃圾
+                        if (state.imageSource == ImageSource.LOCAL) {
+                            LocalImageStore.deleteAll(
+                                context,
+                                listOf(state.contentUrl) + state.imageUrls,
+                            )
+                        }
+                        viewModel.onSourceChange(next)
+                    },
                 )
+                Spacer(Modifier.height(12.dp))
             }
+
+            val localMode = state.type == RecordType.IMAGE &&
+                state.imageSource == ImageSource.LOCAL
+
+            if (localMode) {
+                LocalCoverPicker(
+                    url = state.contentUrl,
+                    onPick = { pickLocalImage(null) },
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "图片会复制到应用内；备份只带提示词，不含图片文件",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textFaint,
+                )
+            } else {
+                LiTextField(
+                    value = state.contentUrl,
+                    onValueChange = viewModel::onUrlChange,
+                    placeholder = "https://...",
+                    label = if (state.type == RecordType.IMAGE) "图片链接 *" else "作品链接 *",
+                    maxLength = 2048,
+                    error = state.errors.contentUrl,
+                    helper = "仅保存链接，不会上传或下载作品文件",
+                    leadingIcon = Icons.Filled.Link,
+                )
+                if (state.contentUrl.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    LinkPreviewBar(
+                        type = state.type,
+                        url = state.contentUrl,
+                        onClick = { viewModel.requestPreview() },
+                    )
+                }
+            }
+
             if (state.type == RecordType.IMAGE) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,21 +295,39 @@ fun RecordEditorScreen(
                 Spacer(Modifier.height(8.dp))
                 state.imageUrls.forEachIndexed { index, url ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExtraImageThumbnail(
-                            url = url,
-                            onClick = { viewModel.requestPreview(extraIndex = index) },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            LiTextField(
-                                value = url,
-                                onValueChange = { viewModel.onImageUrlChange(index, it) },
-                                placeholder = "第 ${index + 2} 张图片链接",
-                                maxLength = 2048,
+                        if (localMode) {
+                            LocalImageThumb(
+                                url = url,
+                                onClick = { pickLocalImage(index) },
+                            )
+                        } else {
+                            ExtraImageThumbnail(
+                                url = url,
+                                onClick = { viewModel.requestPreview(extraIndex = index) },
                             )
                         }
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (localMode) {
+                                Text(
+                                    text = if (url.isBlank()) "点左侧从相册选一张" else "相册图片 ${index + 2}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (url.isBlank()) colors.textFaint else colors.textSecondary,
+                                )
+                            } else {
+                                LiTextField(
+                                    value = url,
+                                    onValueChange = { viewModel.onImageUrlChange(index, it) },
+                                    placeholder = "第 ${index + 2} 张图片链接",
+                                    maxLength = 2048,
+                                )
+                            }
+                        }
                         LiIconButton(
-                            onClick = { viewModel.removeImageSlot(index) },
+                            onClick = {
+                                if (localMode) LocalImageStore.delete(context, url)
+                                viewModel.removeImageSlot(index)
+                            },
                             contentDescription = "移除第 ${index + 2} 张图片",
                         ) {
                             Icon(
@@ -255,7 +343,13 @@ fun RecordEditorScreen(
                 if (state.imageUrls.size < MAX_IMAGES - 1) {
                     AddRow(
                         text = "添加一张图片",
-                        onClick = viewModel::addImageSlot,
+                        onClick = {
+                            if (localMode) {
+                                pickLocalImage(state.imageUrls.size)
+                            } else {
+                                viewModel.addImageSlot()
+                            }
+                        },
                     )
                 }
             }
@@ -630,6 +724,113 @@ private fun SelectRow(
                 text = error,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.danger,
+            )
+        }
+    }
+}
+
+/** 图片来源切换：链接 / 相册。 */
+@Composable
+private fun ImageSourceSwitch(current: ImageSource, onChange: (ImageSource) -> Unit) {
+    val colors = LocalLiColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ImageSource.entries.forEach { source ->
+            val selected = source == current
+            Text(
+                text = source.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) colors.onPrimary else colors.textSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (selected) colors.primary else colors.soft)
+                    .clickable { onChange(source) }
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
+
+/** 相册模式下的首图选择：未选时是一块可点的虚线区。 */
+@Composable
+private fun LocalCoverPicker(url: String, onPick: () -> Unit) {
+    val colors = LocalLiColors.current
+    val context = LocalContext.current
+    val model = remember(url) { LocalImageStore.model(context, url) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.soft)
+            .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onPick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Text(
+                text = "点击更换",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "从相册选择图片",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+/** 其他图片里的小缩略图，点一下重新选。 */
+@Composable
+private fun LocalImageThumb(url: String, onClick: () -> Unit) {
+    val colors = LocalLiColors.current
+    val context = LocalContext.current
+    val model = remember(url) { LocalImageStore.model(context, url) }
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.soft)
+            .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                tint = colors.textFaint,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

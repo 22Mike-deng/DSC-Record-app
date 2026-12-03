@@ -23,8 +23,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
@@ -41,6 +43,7 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.lirecord.note.R
 import com.lirecord.note.domain.model.RecordDetails
+import com.lirecord.note.data.image.LocalImageStore
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.theme.LocalLiColors
 import com.lirecord.note.ui.theme.toneMain
@@ -296,8 +299,10 @@ fun RecordMosaicCard(
     val hasImage = record.type == RecordType.IMAGE && coverUrl.isNotBlank()
 
     // 只请求一次图片：painter 既用于取比例，也直接用于绘制，避免和 RecordCover 重复下载。
+    val context = LocalContext.current
+    val coverModel = remember(coverUrl) { LocalImageStore.model(context, coverUrl) }
     val painter = if (hasImage) {
-        rememberAsyncImagePainter(model = coverUrl)
+        rememberAsyncImagePainter(model = coverModel)
     } else {
         null
     }

@@ -10,6 +10,7 @@ import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
 import com.lirecord.note.data.model.TitleGenerator
 import com.lirecord.note.domain.model.MediaPreview
+import com.lirecord.note.domain.model.ImageSource
 import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordType
@@ -36,6 +37,8 @@ data class EditorUiState(
     val type: RecordType = RecordType.IMAGE,
     val title: String = "",
     val contentUrl: String = "",
+    /** 图片记录：来源是网络链接还是相册本地图。视频恒为 LINK。 */
+    val imageSource: ImageSource = ImageSource.LINK,
     val imageUrls: List<String> = emptyList(),
     val prompt: String = "",
     val categoryId: Long? = null,
@@ -177,6 +180,7 @@ class RecordEditorViewModel(
                         type = record.type,
                         title = source.title,
                         contentUrl = source.contentUrl,
+                        imageSource = ImageSource.of(source.contentUrl),
                         imageUrls = source.imageUrls,
                         prompt = source.prompt,
                         categoryId = source.categoryId ?: record.categoryId,
@@ -193,6 +197,7 @@ class RecordEditorViewModel(
                     it.copy(
                         title = draft?.title.orEmpty(),
                         contentUrl = draft?.contentUrl.orEmpty(),
+                        imageSource = ImageSource.of(draft?.contentUrl),
                         imageUrls = draft?.imageUrls.orEmpty(),
                         prompt = draft?.prompt.orEmpty(),
                         categoryId = draft?.categoryId,
@@ -212,6 +217,36 @@ class RecordEditorViewModel(
     fun onTitleChange(value: String) = mutate { it.copy(title = value) }
 
     fun onUrlChange(value: String) = mutate { it.copy(contentUrl = value) }
+
+    /**
+     * 切换图片来源。两类来源的输入形态完全不同，切换时清空已填的图片，
+     * 避免出现「首图是链接、附加图是本地文件」这种说不清的组合。
+     */
+    fun onSourceChange(source: ImageSource) = mutate { state ->
+        if (state.imageSource == source) return@mutate state
+        state.copy(
+            imageSource = source,
+            contentUrl = "",
+            imageUrls = emptyList(),
+            errors = state.errors.copy(contentUrl = null),
+        )
+    }
+
+    /**
+     * 写入一张相册图片的本地地址。
+     *
+     * @param index null 表示首图，否则是「其他图片」的下标（0 起）。
+     */
+    fun setLocalImage(index: Int?, url: String) = mutate { state ->
+        if (index == null) {
+            state.copy(contentUrl = url, errors = state.errors.copy(contentUrl = null))
+        } else {
+            val slots = state.imageUrls.toMutableList()
+            while (slots.size <= index) slots.add("")
+            slots[index] = url
+            state.copy(imageUrls = slots, errors = state.errors.copy(contentUrl = null))
+        }
+    }
 
     /** 图片记录：新增一个空位（首图之外最多 4 个）。 */
     fun addImageSlot() = mutate { state ->

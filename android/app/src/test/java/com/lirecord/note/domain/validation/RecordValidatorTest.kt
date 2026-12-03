@@ -53,11 +53,11 @@ class RecordValidatorTest {
     @Test
     fun `非 HTTP 链接被拒绝`() {
         assertEquals(
-            "请输入有效的 HTTP 或 HTTPS 链接",
+            "请输入有效链接，或从相册选择图片",
             RecordValidator.validate(input(url = "ftp://example.com/a")).contentUrl,
         )
         assertEquals(
-            "请输入有效的 HTTP 或 HTTPS 链接",
+            "请输入有效链接，或从相册选择图片",
             RecordValidator.validate(input(url = "example.com/a")).contentUrl,
         )
     }

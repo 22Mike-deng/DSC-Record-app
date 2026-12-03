@@ -34,7 +34,7 @@ class AppContainer(context: Context) {
 
     val database: LiRecordDatabase = LiRecordDatabase.build(appContext)
 
-    val recordRepository: RecordRepository = OfflineRecordRepository(database)
+    val recordRepository: RecordRepository = OfflineRecordRepository(database, appContext)
     val categoryRepository: CategoryRepository = OfflineCategoryRepository(database)
     val albumRepository: AlbumRepository = OfflineAlbumRepository(database)
     val backupRepository = JsonBackupRepository(appContext, database)

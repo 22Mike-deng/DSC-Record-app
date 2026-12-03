@@ -39,7 +39,7 @@ class RecordMultiImageValidationTest {
     @Test
     fun `附加图不是 HTTP 链接时报错`() {
         val errors = RecordValidator.validate(input(listOf("ftp://a.com/2.jpg")))
-        assertEquals("请为每张图片填写有效的 HTTP 或 HTTPS 链接", errors.contentUrl)
+        assertEquals("请为每张图片填写有效链接，或重新从相册选择", errors.contentUrl)
     }
 
     @Test
@@ -60,5 +60,40 @@ class RecordMultiImageValidationTest {
             input((2..9).map { "https://a.com/$it.jpg" }).copy(type = RecordType.VIDEO),
         )
         assertTrue(errors.contentUrl == null)
+    }
+
+    @Test
+    fun `相册本地图片地址能通过校验`() {
+        val errors = RecordValidator.validate(input(listOf("local://a.jpg", "local://b.jpg")))
+        assertNull(errors.contentUrl)
+    }
+
+    @Test
+    fun `首图是本地图片时也通过校验`() {
+        val local = RecordInput(
+            type = RecordType.IMAGE,
+            title = "测试标题",
+            contentUrl = "local://cover.jpg",
+            prompt = "提示词",
+            categoryId = 1L,
+            albumId = null,
+            imageUrls = emptyList(),
+        )
+        assertNull(RecordValidator.validate(local).contentUrl)
+    }
+
+    @Test
+    fun `备份占位符不会被当成可加载的本地图片`() {
+        // 占位符能通过校验（避免导入后编辑时校验失败），但展示层会走占位插画
+        val placeholder = RecordInput(
+            type = RecordType.IMAGE,
+            title = "测试标题",
+            contentUrl = "local://backup-image-1",
+            prompt = "提示词",
+            categoryId = 1L,
+            albumId = null,
+            imageUrls = emptyList(),
+        )
+        assertNull(RecordValidator.validate(placeholder).contentUrl)
     }
 }

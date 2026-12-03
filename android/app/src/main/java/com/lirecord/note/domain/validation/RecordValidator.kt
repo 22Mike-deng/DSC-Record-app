@@ -1,5 +1,6 @@
 package com.lirecord.note.domain.validation
 
+import com.lirecord.note.domain.model.ImageRef
 import com.lirecord.note.domain.model.MAX_IMAGES
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordType
@@ -53,7 +54,7 @@ object RecordValidator {
         val imagesError = when {
             extraImages.size + 1 > MAX_IMAGES -> "最多只能添加 $MAX_IMAGES 张图片"
             extraImages.any { it.length > URL_MAX } -> "图片链接不能超过 $URL_MAX 个字符"
-            extraImages.any { !isValidHttpUrl(it) } -> "请为每张图片填写有效的 HTTP 或 HTTPS 链接"
+            extraImages.any { !isValidImageRef(it) } -> "请为每张图片填写有效链接，或重新从相册选择"
             extraImages.any { it == url } -> "图片链接不能与首图重复"
             else -> null
         }
@@ -65,9 +66,9 @@ object RecordValidator {
                 else -> null
             },
             contentUrl = when {
-                url.isEmpty() -> "请输入链接"
+                url.isEmpty() -> "请输入链接或从相册选择图片"
                 url.length > URL_MAX -> "链接不能超过 $URL_MAX 个字符"
-                !isValidHttpUrl(url) -> "请输入有效的 HTTP 或 HTTPS 链接"
+                !isValidImageRef(url) -> "请输入有效链接，或从相册选择图片"
                 imagesError != null -> imagesError
                 else -> null
             },
@@ -84,6 +85,10 @@ object RecordValidator {
      * 只允许 http/https，且必须存在有效主机名（《02-技术方案》7.1）。
      * 不要求链接当前可访问，避免过期链接无法保存。
      */
+    /** 图片来源可以是网络链接，也可以是本地图片（`local://`）。 */
+    fun isValidImageRef(raw: String): Boolean =
+        ImageRef.isLocal(raw) || isValidHttpUrl(raw)
+
     fun isValidHttpUrl(raw: String): Boolean {
         if (!httpUrl.containsMatchIn(raw)) return false
         return try {
