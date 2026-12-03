@@ -14,6 +14,7 @@ import com.lirecord.note.data.local.datastore.ModelConfigStore
 import com.lirecord.note.domain.model.Keyword
 import com.lirecord.note.domain.model.KeywordCatalog
 import com.lirecord.note.domain.model.KeywordCategory
+import com.lirecord.note.domain.model.KeywordFilter
 import com.lirecord.note.domain.model.KeywordKind
 import com.lirecord.note.domain.repository.KeywordRepository
 import com.lirecord.note.ui.appContainer
@@ -31,6 +32,9 @@ data class WordCloudUiState(
     val categoryCode: String = KeywordCatalog.image.first().code,
     val categories: List<KeywordCategory> = KeywordCatalog.image,
     val keywords: List<Keyword> = emptyList(),
+    /** 当前大类的全部关键词，搜索时用。 */
+    val allKeywords: List<Keyword> = emptyList(),
+    val query: String = "",
     val loaded: Boolean = false,
     val importing: Boolean = false,
     val exporting: Boolean = false,
@@ -42,6 +46,15 @@ data class WordCloudUiState(
             ?: KeywordCatalog.labelOf(kind, categoryCode)
 
     val isAutoKind: Boolean get() = aiKinds.size > 1
+
+    /** 是否处于搜索状态（有输入）。 */
+    val isSearching: Boolean get() = query.isNotBlank()
+
+    /**
+     * 实际展示的关键词：不搜索时是当前子类，搜索时跨子类模糊匹配整个大类。
+     */
+    val visibleKeywords: List<Keyword>
+        get() = if (isSearching) KeywordFilter.filter(allKeywords, query) else keywords
 
     fun isCustom(code: String): Boolean = code.startsWith("CUSTOM_")
 }
@@ -63,6 +76,7 @@ class WordCloudViewModel(
     val jobs: StateFlow<List<AnalysisJob>> = jobManager.jobs
 
     private var observeJob: Job? = null
+    private var observeKindJob: Job? = null
     private var analysisJob: Job? = null
     private var customCategories: Map<KeywordKind, List<KeywordCategory>> = emptyMap()
 
@@ -88,6 +102,8 @@ class WordCloudViewModel(
                 categories = categories,
                 categoryCode = categories.first().code,
                 keywords = emptyList(),
+                allKeywords = emptyList(),
+                query = "",
                 loaded = false,
                 aiKinds = setOf(kind),
             )
@@ -109,6 +125,26 @@ class WordCloudViewModel(
             repository.observe(kind, code).collect { list ->
                 _uiState.update { it.copy(keywords = list, loaded = true) }
             }
+        }
+        // 同大类的全量关键词：搜索要跨子类，所以单独订阅一份
+        observeKindJob?.cancel()
+        observeKindJob = viewModelScope.launch {
+            repository.observeKind(kind).collect { list ->
+                _uiState.update { it.copy(allKeywords = list) }
+            }
+        }
+    }
+
+    fun setQuery(text: String) {
+        _uiState.update { it.copy(query = text) }
+    }
+
+    /** 多选删除；返回实际删除条数由界面提示。 */
+    fun deleteKeywords(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val removed = repository.deleteAll(ids.toList())
+            _messages.trySend("已删除 $removed 个关键词")
         }
     }
 

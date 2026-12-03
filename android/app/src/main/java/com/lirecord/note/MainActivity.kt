@@ -12,16 +12,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.ui.components.BallAction
+import com.lirecord.note.ui.components.BallScrim
+import com.lirecord.note.ui.components.FloatingBallMenu
 import com.lirecord.note.ui.components.LocalMessenger
 import com.lirecord.note.ui.components.Messenger
 import com.lirecord.note.ui.components.ToastHost
@@ -69,14 +83,18 @@ class MainActivity : ComponentActivity() {
 private fun LiRecordApp() {
     val colors = LocalLiColors.current
     val navController = rememberNavController()
+    val context = LocalContext.current
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
 
+    // 一级页面只剩首页 / 图片视频 / 工具；分类专辑与词云库收进右下角悬浮球。
     val showBottomBar = route == Routes.HOME ||
         route == Routes.RECORDS ||
-        route == Routes.LIBRARY ||
-        route == Routes.WORD_CLOUD ||
         route == Routes.TOOLS
+
+    var ballExpanded by remember { mutableStateOf(false) }
+    // 切页面或点遮罩都收起，避免展开状态跨页残留
+    LaunchedEffect(route) { ballExpanded = false }
 
     Scaffold(
         containerColor = colors.background,
@@ -101,6 +119,44 @@ private fun LiRecordApp() {
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 88.dp),
             )
+
+            if (showBottomBar) {
+                BallScrim(visible = ballExpanded, onDismiss = { ballExpanded = false })
+                FloatingBallMenu(
+                    expanded = ballExpanded,
+                    onExpandedChange = { ballExpanded = it },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 18.dp),
+                    actions = listOf(
+                        BallAction(
+                            label = "新增图片记录",
+                            icon = Icons.Filled.AddPhotoAlternate,
+                        ) {
+                            // 顺手把作品页的分段切到对应类型，保存返回后能直接看到新记录
+                            (context.applicationContext as LiRecordApplication)
+                                .container.recordsSelection.set(RecordType.IMAGE)
+                            navController.navigate(Routes.editor(RecordType.IMAGE))
+                        },
+                        BallAction(
+                            label = "新增视频记录",
+                            icon = Icons.Filled.VideoLibrary,
+                        ) {
+                            (context.applicationContext as LiRecordApplication)
+                                .container.recordsSelection.set(RecordType.VIDEO)
+                            navController.navigate(Routes.editor(RecordType.VIDEO))
+                        },
+                        BallAction(
+                            label = "分类专辑",
+                            icon = Icons.Filled.Folder,
+                        ) { navController.navigate(Routes.LIBRARY) },
+                        BallAction(
+                            label = "词云库",
+                            icon = Icons.Filled.Cloud,
+                        ) { navController.navigate(Routes.WORD_CLOUD) },
+                    ),
+                )
+            }
         }
     }
 }

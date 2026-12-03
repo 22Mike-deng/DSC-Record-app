@@ -6,11 +6,13 @@ import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.entity.CreationRecordEntity
 import com.lirecord.note.data.local.toDomain
 import com.lirecord.note.domain.model.MAX_IMAGES
+import com.lirecord.note.domain.model.MAX_PINNED
 import com.lirecord.note.domain.model.RecordCounts
 import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordQuery
 import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.repository.PinResult
 import com.lirecord.note.domain.repository.RecordRepository
 import com.lirecord.note.domain.repository.SaveResult
 import com.lirecord.note.domain.validation.RecordValidator
@@ -126,6 +128,29 @@ class OfflineRecordRepository(
         }
 
     override suspend fun countByCategory(categoryId: Long): Int = recordDao.countByCategory(categoryId)
+
+    override suspend fun setPinned(id: Long, pinned: Boolean): PinResult = try {
+        val current = recordDao.getRecord(id)
+        if (current == null) {
+            PinResult.Failure("记录不存在或已被删除")
+        } else if (!pinned) {
+            recordDao.setPinnedAt(id, null)
+            PinResult.Success
+        } else if (current.record.pinnedAt != null) {
+            // 已经置顶：保持原置顶顺序，不刷新时间
+            PinResult.Success
+        } else {
+            val pinnedCount = recordDao.countPinned(current.record.recordType.name)
+            if (pinnedCount >= MAX_PINNED) {
+                PinResult.LimitReached(MAX_PINNED)
+            } else {
+                recordDao.setPinnedAt(id, System.currentTimeMillis())
+                PinResult.Success
+            }
+        }
+    } catch (error: Exception) {
+        PinResult.Failure("操作失败，请重试")
+    }
 
     /** 校验通过并确认外键引用有效后返回清洗过的字段。 */
     private suspend fun prepare(input: RecordInput): Prepared? {

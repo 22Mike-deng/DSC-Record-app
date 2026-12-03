@@ -21,7 +21,6 @@ import com.lirecord.note.ui.search.SearchScreen
 import com.lirecord.note.ui.settings.ModelSettingsScreen
 import com.lirecord.note.ui.settings.SettingsScreen
 import com.lirecord.note.domain.model.ToolId
-import com.lirecord.note.ui.tools.BrowserScreen
 import com.lirecord.note.ui.tools.CompressToolScreen
 import com.lirecord.note.ui.tools.SplitToolScreen
 import com.lirecord.note.ui.tools.WatermarkToolScreen
@@ -128,6 +127,7 @@ fun LiRecordNavHost(navController: NavHostController) {
 
         composable(Routes.LIBRARY) {
             CollectionLibraryScreen(
+                onBack = { navController.popBackStack() },
                 onOpenCategory = { id ->
                     navController.navigate(Routes.collection(CollectionKind.CATEGORY, id))
                 },
@@ -138,7 +138,7 @@ fun LiRecordNavHost(navController: NavHostController) {
         }
 
         composable(Routes.WORD_CLOUD) {
-            WordCloudScreen()
+            WordCloudScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.TOOLS) {
@@ -155,10 +155,6 @@ fun LiRecordNavHost(navController: NavHostController) {
 
         composable(ToolId.WATERMARK.route) {
             WatermarkToolScreen(onBack = { navController.popBackStack() })
-        }
-
-        composable(ToolId.BROWSER.route) {
-            BrowserScreen(onBack = { navController.popBackStack() })
         }
 
         composable(

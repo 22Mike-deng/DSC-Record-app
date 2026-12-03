@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,12 +30,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,14 +67,17 @@ import com.lirecord.note.data.keyword.AnalyzedGroup
 import com.lirecord.note.data.keyword.KeywordImportParser
 import com.lirecord.note.domain.model.Keyword
 import com.lirecord.note.domain.model.KeywordKind
-import com.lirecord.note.ui.components.AddRow
+import com.lirecord.note.ui.components.BallAction
+import com.lirecord.note.ui.components.BallScrim
 import com.lirecord.note.ui.components.ConfirmDialog
+import com.lirecord.note.ui.components.FloatingBallMenu
 import com.lirecord.note.ui.components.LiIconButton
 import com.lirecord.note.ui.components.LiTextField
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.NameInputDialog
 import com.lirecord.note.ui.components.PlaceholderState
 import com.lirecord.note.ui.components.PrimaryButton
+import com.lirecord.note.ui.components.SearchField
 import com.lirecord.note.ui.components.SegmentedTabRow
 import com.lirecord.note.ui.theme.LocalLiColors
 import kotlinx.coroutines.launch
@@ -78,11 +85,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * 词云库：按「图片 / 视频 / 组合」三类、各子类归档关键词，点击即复制。
+ * 词云库：按「图片 / 视频 / 组合」三类、各子类归档关键词。
+ *
+ * 点击复制；长按进入多选，确认后批量删除；顶部搜索跨子类模糊匹配。
+ * 添加、批量导入与 AI 分析收在右下角悬浮球里，不用滚到列表底部。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WordCloudScreen(
+    onBack: () -> Unit,
     viewModel: WordCloudViewModel = viewModel(factory = WordCloudViewModel.Factory),
 ) {
     val colors = LocalLiColors.current
@@ -103,6 +114,18 @@ fun WordCloudScreen(
     var showAddCategory by remember { mutableStateOf(false) }
     var removeCategoryCode by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    // 多选删除：长按进入选择，再点选其他项，最后统一确认删除
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showDeleteSelected by remember { mutableStateOf(false) }
+    var ballExpanded by remember { mutableStateOf(false) }
+
+    val visibleKeywords = state.visibleKeywords
+    val selectionMode = selectedIds.isNotEmpty()
+
+    // 换大类 / 换子类 / 改搜索词时清空选择，避免误删看不见的词
+    LaunchedEffect(state.kind, state.categoryCode, state.query) {
+        selectedIds = emptySet()
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -116,148 +139,192 @@ fun WordCloudScreen(
         viewModel.messages.collect { messenger.show(it) }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .statusBarsPadding(),
     ) {
-        LiTopBar(
-            title = "词云库",
-            subtitle = "${state.kind.label} · ${state.categoryLabel} · ${state.keywords.size} 个关键词",
-            actions = {
-                LiIconButton(onClick = { showAi = true }, contentDescription = "AI 分析") {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = colors.primary)
-                }
-                Box {
-                    LiIconButton(onClick = { menuOpen = true }, contentDescription = "更多") {
-                        Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.textSecondary)
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("批量导入") },
-                            leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
-                            onClick = { menuOpen = false; showBulk = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("导入备份") },
-                            leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
-                            onClick = { menuOpen = false; importLauncher.launch(arrayOf("application/json")) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("导出备份") },
-                            leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
-                            onClick = {
-                                menuOpen = false
-                                exportLauncher.launch("DSC-Record-词云库.lirecord.json")
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("清空本子类", color = colors.danger) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, null, tint = colors.danger) },
-                            onClick = { menuOpen = false; showClear = true },
-                        )
-                    }
-                }
-            },
-        )
-
-        Spacer(Modifier.height(10.dp))
-        SegmentedTabRow(
-            labels = KeywordKind.entries.map { it.label },
-            selectedIndex = KeywordKind.entries.indexOf(state.kind),
-            onSelect = { viewModel.selectKind(KeywordKind.entries[it]) },
-        )
-
-        Spacer(Modifier.height(12.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.categories, key = { it.code }) { category ->
-                val selected = category.code == state.categoryCode
-                Text(
-                    text = category.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) colors.onPrimary else colors.textSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (selected) colors.primary else colors.soft)
-                        .combinedClickable(
-                            onClick = { viewModel.selectCategory(category.code) },
-                            onLongClick = {
-                                if (state.isCustom(category.code)) removeCategoryCode = category.code
-                            },
-                        )
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-            item {
-                Text(
-                    text = "+ 子类",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(colors.primarySoft)
-                        .clickable { showAddCategory = true }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
-
-        if (jobs.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            AnalysisJobPanel(
-                jobs = jobs,
-                onOpen = { detailJobId = it },
-                onCancel = viewModel::cancelJob,
-                onRemove = viewModel::removeJob,
-                onImport = viewModel::importJob,
-                onClearFinished = viewModel::clearFinishedJobs,
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
         ) {
-            if (state.keywords.isEmpty() && state.loaded) {
-                PlaceholderState(
-                    icon = Icons.Filled.Cloud,
-                    title = "「${state.categoryLabel}」还没有关键词",
-                    description = "点下面的「添加关键词」逐个录入，或用批量导入一次贴一批",
-                )
-            } else {
-                KeywordFlow(
-                    keywords = state.keywords,
-                    onCopy = { keyword ->
-                        clipboard.setText(AnnotatedString(keyword.text))
-                        viewModel.copyHint(keyword.text)
+            LiTopBar(
+                title = "词云库",
+                subtitle = if (state.isSearching) {
+                    "搜索到 ${visibleKeywords.size} 个 · ${state.kind.label}"
+                } else {
+                    "${state.kind.label} · ${state.categoryLabel} · ${state.keywords.size} 个关键词"
+                },
+                onBack = onBack,
+                actions = {
+                    LiIconButton(onClick = { showAi = true }, contentDescription = "AI 分析") {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = colors.primary)
+                    }
+                    Box {
+                        LiIconButton(onClick = { menuOpen = true }, contentDescription = "更多") {
+                            Icon(Icons.Filled.MoreVert, contentDescription = null, tint = colors.textSecondary)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("导入备份") },
+                                leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
+                                onClick = { menuOpen = false; importLauncher.launch(arrayOf("application/json")) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("导出备份") },
+                                leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
+                                onClick = {
+                                    menuOpen = false
+                                    exportLauncher.launch("DSC-Record-词云库.lirecord.json")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("清空本子类", color = colors.danger) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = colors.danger) },
+                                onClick = { menuOpen = false; showClear = true },
+                            )
+                        }
+                    }
+                },
+            )
+
+            Spacer(Modifier.height(10.dp))
+            SegmentedTabRow(
+                labels = KeywordKind.entries.map { it.label },
+                selectedIndex = KeywordKind.entries.indexOf(state.kind),
+                onSelect = { viewModel.selectKind(KeywordKind.entries[it]) },
+            )
+
+            Spacer(Modifier.height(12.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(state.categories, key = { it.code }) { category ->
+                    val selected = category.code == state.categoryCode
+                    Text(
+                        text = category.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) colors.onPrimary else colors.textSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (selected) colors.primary else colors.soft)
+                            .combinedClickable(
+                                onClick = { viewModel.selectCategory(category.code) },
+                                onLongClick = {
+                                    if (state.isCustom(category.code)) removeCategoryCode = category.code
+                                },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+                item {
+                    Text(
+                        text = "+ 子类",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.primarySoft)
+                            .clickable { showAddCategory = true }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            SearchField(
+                value = state.query,
+                onValueChange = viewModel::setQuery,
+                placeholder = "搜索关键词，支持模糊匹配",
+                onClear = { viewModel.setQuery("") },
+            )
+
+            if (selectionMode) {
+                Spacer(Modifier.height(10.dp))
+                SelectionBar(
+                    selectedCount = selectedIds.size,
+                    allSelected = visibleKeywords.isNotEmpty() && selectedIds.size == visibleKeywords.size,
+                    onToggleAll = {
+                        selectedIds = if (selectedIds.size == visibleKeywords.size) {
+                            emptySet()
+                        } else {
+                            visibleKeywords.map { it.id }.toSet()
+                        }
                     },
-                    onDelete = { viewModel.deleteKeyword(it.id) },
+                    onDelete = { showDeleteSelected = true },
+                    onCancel = { selectedIds = emptySet() },
+                )
+            }
+
+            if (jobs.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                AnalysisJobPanel(
+                    jobs = jobs,
+                    onOpen = { detailJobId = it },
+                    onCancel = viewModel::cancelJob,
+                    onRemove = viewModel::removeJob,
+                    onImport = viewModel::importJob,
+                    onClearFinished = viewModel::clearFinishedJobs,
                 )
             }
 
             Spacer(Modifier.height(14.dp))
-            AddRow(text = "添加关键词", onClick = { showAdd = true })
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionTile(
-                    label = "批量导入",
-                    icon = Icons.Filled.FileUpload,
-                    modifier = Modifier.weight(1f),
-                    onClick = { showBulk = true },
-                )
-                ActionTile(
-                    label = "AI 分析",
-                    icon = Icons.Filled.AutoAwesome,
-                    modifier = Modifier.weight(1f),
-                    onClick = { showAi = true },
-                )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                when {
+                    state.isSearching && visibleKeywords.isEmpty() -> PlaceholderState(
+                        icon = Icons.Filled.Search,
+                        title = "没有匹配「${state.query.trim()}」的关键词",
+                        description = "搜索会同时匹配当前大类下所有子类，换个词再试。",
+                    )
+
+                    !state.isSearching && state.keywords.isEmpty() && state.loaded -> PlaceholderState(
+                        icon = Icons.Filled.Cloud,
+                        title = "「${state.categoryLabel}」还没有关键词",
+                        description = "点右下角悬浮球里的「添加关键词」逐个录入，或用批量导入一次贴一批",
+                    )
+
+                    else -> KeywordFlow(
+                        keywords = visibleKeywords,
+                        selectedIds = selectedIds,
+                        selectionMode = selectionMode,
+                        onCopy = { keyword ->
+                            clipboard.setText(AnnotatedString(keyword.text))
+                            viewModel.copyHint(keyword.text)
+                        },
+                        onToggleSelect = { keyword ->
+                            selectedIds = if (keyword.id in selectedIds) {
+                                selectedIds - keyword.id
+                            } else {
+                                selectedIds + keyword.id
+                            }
+                        },
+                        onLongPress = { keyword -> selectedIds = selectedIds + keyword.id },
+                    )
+                }
+
+                // 给悬浮球留出空间，最后一行也能完整看到
+                Spacer(Modifier.height(96.dp))
             }
-            Spacer(Modifier.height(24.dp))
         }
+
+        BallScrim(visible = ballExpanded) { ballExpanded = false }
+        FloatingBallMenu(
+            actions = listOf(
+                BallAction(label = "添加关键词", icon = Icons.Filled.Add) { showAdd = true },
+                BallAction(label = "批量导入", icon = Icons.Filled.FileUpload) { showBulk = true },
+                BallAction(label = "AI 分析", icon = Icons.Filled.AutoAwesome) { showAi = true },
+            ),
+            expanded = ballExpanded,
+            onExpandedChange = { ballExpanded = it },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 18.dp),
+        )
     }
 
     if (showAdd) {
@@ -266,12 +333,27 @@ fun WordCloudScreen(
             initialValue = "",
             maxLength = 40,
             confirmLabel = "添加",
-            helper = "点击关键词即可复制，长按可删除",
+            helper = "点击复制，长按可多选删除",
             onConfirm = { text ->
                 showAdd = false
                 viewModel.addKeyword(text)
             },
             onDismiss = { showAdd = false },
+        )
+    }
+
+    if (showDeleteSelected) {
+        ConfirmDialog(
+            title = "删除选中的 ${selectedIds.size} 个关键词？",
+            message = "删除后无法恢复，其他子类与关键词不受影响。",
+            confirmLabel = "删除",
+            destructive = true,
+            onConfirm = {
+                showDeleteSelected = false
+                viewModel.deleteKeywords(selectedIds)
+                selectedIds = emptySet()
+            },
+            onDismiss = { showDeleteSelected = false },
         )
     }
 
@@ -363,8 +445,11 @@ fun WordCloudScreen(
 @Composable
 private fun KeywordFlow(
     keywords: List<Keyword>,
+    selectedIds: Set<Long>,
+    selectionMode: Boolean,
     onCopy: (Keyword) -> Unit,
-    onDelete: (Keyword) -> Unit,
+    onToggleSelect: (Keyword) -> Unit,
+    onLongPress: (Keyword) -> Unit,
 ) {
     val colors = LocalLiColors.current
     FlowRow(
@@ -373,63 +458,112 @@ private fun KeywordFlow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         keywords.forEach { keyword ->
+            val selected = keyword.id in selectedIds
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(colors.soft)
+                    .background(if (selected) colors.primary else colors.soft)
                     .combinedClickable(
-                        onClick = { onCopy(keyword) },
-                        onLongClick = { onDelete(keyword) },
+                        // 选择态下点击是勾选，避免一边选一边复制
+                        onClick = {
+                            if (selectionMode) onToggleSelect(keyword) else onCopy(keyword)
+                        },
+                        onLongClick = {
+                            if (selectionMode) onToggleSelect(keyword) else onLongPress(keyword)
+                        },
                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (selectionMode) {
+                    Icon(
+                        imageVector = if (selected) {
+                            Icons.Filled.CheckCircle
+                        } else {
+                            Icons.Filled.RadioButtonUnchecked
+                        },
+                        contentDescription = null,
+                        tint = if (selected) colors.onPrimary else colors.textFaint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     text = keyword.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textPrimary,
+                    color = if (selected) colors.onPrimary else colors.textPrimary,
                 )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = null,
-                    tint = colors.textFaint,
-                    modifier = Modifier.size(13.dp),
-                )
+                if (!selectionMode) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = null,
+                        tint = colors.textFaint,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
     }
 }
 
+/** 多选操作条：已选数量 + 全选 / 删除 / 取消。 */
 @Composable
-private fun ActionTile(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+private fun SelectionBar(
+    selectedCount: Int,
+    allSelected: Boolean,
+    onToggleAll: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     val colors = LocalLiColors.current
     Row(
-        modifier = modifier
-            .height(46.dp)
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(colors.primarySoft)
-            .clickable(onClick = onClick),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(7.dp))
         Text(
-            text = label,
+            text = "已选 $selectedCount 个",
             style = MaterialTheme.typography.labelLarge,
             color = colors.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = if (allSelected) "取消全选" else "全选",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.textSecondary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggleAll)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = "删除",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.danger,
             fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onDelete)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = "取消",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.textFaint,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onCancel)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
 
-/** 批量导入：多行文本，实时显示识别数量。 */
 @Composable
 private fun BulkImportDialog(
     targetLabel: String,

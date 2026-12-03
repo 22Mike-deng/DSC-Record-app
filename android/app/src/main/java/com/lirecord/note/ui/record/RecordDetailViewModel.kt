@@ -8,6 +8,7 @@ import com.lirecord.note.data.backup.BackupScope
 import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.domain.model.RecordDetails
+import com.lirecord.note.domain.repository.PinResult
 import com.lirecord.note.domain.repository.RecordRepository
 import com.lirecord.note.ui.appContainer
 import kotlinx.coroutines.Job
@@ -69,6 +70,29 @@ class RecordDetailViewModel(
                 _events.send(DetailEvent.Deleted)
             } else {
                 _events.send(DetailEvent.Message("删除失败，请重试"))
+            }
+        }
+    }
+
+    /**
+     * 置顶 / 取消置顶；上限按类型分别为 10 条，超出时提示先取消一条。
+     */
+    fun togglePin() {
+        val details = uiState.value.details ?: return
+        val target = !details.record.isPinned
+        viewModelScope.launch {
+            when (val result = recordRepository.setPinned(recordId, target)) {
+                is PinResult.Success -> _events.send(
+                    DetailEvent.Message(if (target) "已置顶这条记录" else "已取消置顶"),
+                )
+
+                is PinResult.LimitReached -> _events.send(
+                    DetailEvent.Message(
+                        "${details.record.type.displayName}记录最多置顶 ${result.limit} 条，先取消一条再试",
+                    ),
+                )
+
+                is PinResult.Failure -> _events.send(DetailEvent.Message(result.message))
             }
         }
     }

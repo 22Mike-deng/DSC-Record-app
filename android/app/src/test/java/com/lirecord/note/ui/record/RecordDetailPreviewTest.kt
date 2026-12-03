@@ -12,6 +12,7 @@ import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.domain.model.RecordInput
 import com.lirecord.note.domain.model.RecordQuery
 import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.repository.PinResult
 import com.lirecord.note.domain.repository.RecordRepository
 import com.lirecord.note.domain.repository.SaveResult
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +145,9 @@ class RecordDetailPreviewTest {
         override suspend fun deleteRecord(id: Long): Boolean = false
 
         override suspend fun countByCategory(categoryId: Long): Int = 0
+
+        override suspend fun setPinned(id: Long, pinned: Boolean): PinResult =
+            PinResult.Failure("单测桩，不应被调用")
     }
 
     private companion object {

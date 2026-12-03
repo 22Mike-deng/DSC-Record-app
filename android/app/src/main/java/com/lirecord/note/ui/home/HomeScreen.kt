@@ -80,7 +80,8 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp),
+        // 底部多留 96dp：右下角悬浮球会压住最后一排卡片
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalItemSpacing = 12.dp,
     ) {

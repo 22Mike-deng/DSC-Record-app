@@ -3,11 +3,15 @@ package com.lirecord.note.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
@@ -108,6 +112,31 @@ fun TypeBadge(type: RecordType, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = if (isImage) "图片" else "视频",
+            color = Color.White,
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+/** 置顶标记：盖在封面右上角的小徽标。 */
+@Composable
+fun PinBadge(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xCC5B3DF5))
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.PushPin,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(11.dp),
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = "置顶",
             color = Color.White,
             style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
         )

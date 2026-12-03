@@ -32,7 +32,7 @@ import com.lirecord.note.data.local.entity.KeywordEntity
         KeywordEntity::class,
         AnalysisJobEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -96,9 +96,20 @@ abstract class LiRecordDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 → v5：记录增加置顶时间，支持图片 / 视频各置顶 10 条。 */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE creation_records ADD COLUMN pinned_at INTEGER")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_records_type_pinned` " +
+                        "ON `creation_records` (`record_type`, `pinned_at`)",
+                )
+            }
+        }
+
         fun build(context: Context): LiRecordDatabase =
             Room.databaseBuilder(context, LiRecordDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

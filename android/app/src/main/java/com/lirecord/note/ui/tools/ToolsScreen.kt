@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.BrandingWatermark
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +82,8 @@ fun ToolsScreen(
             columns = GridCells.Fixed(2),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            // 给右下角悬浮球留位，最后一行卡片不会被压住
+            contentPadding = PaddingValues(bottom = 96.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(ToolId.entries, key = { it.name }) { tool ->
@@ -239,7 +241,6 @@ internal fun ToolIcon.vector(): ImageVector = when (this) {
     ToolIcon.BOLT -> Icons.Filled.Bolt
     ToolIcon.STAR -> Icons.Filled.Star
     ToolIcon.WATERMARK -> Icons.Filled.BrandingWatermark
-    ToolIcon.WEB -> Icons.Filled.Public
     ToolIcon.TOOL -> Icons.Filled.Build
 }
 

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -524,6 +525,14 @@ fun RecordDetailScreen(
                     label = "编辑",
                     icon = Icons.Filled.Edit,
                     onClick = { onEdit(record.id) },
+                ),
+                SheetAction(
+                    label = if (record.isPinned) "取消置顶" else "置顶这条记录",
+                    icon = Icons.Filled.PushPin,
+                    onClick = {
+                        showActions = false
+                        viewModel.togglePin()
+                    },
                 ),
                 SheetAction(
                     label = "导出备份",

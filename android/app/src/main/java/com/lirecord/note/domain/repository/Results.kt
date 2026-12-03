@@ -21,6 +21,13 @@ sealed interface DeleteAlbumResult {
     data class Failure(val message: String) : DeleteAlbumResult
 }
 
+/** 置顶 / 取消置顶结果，上限按「类型」分别计算。 */
+sealed interface PinResult {
+    data object Success : PinResult
+    data class LimitReached(val limit: Int) : PinResult
+    data class Failure(val message: String) : PinResult
+}
+
 /**
  * 备份导入统计（FR-BACKUP-07）。
  */

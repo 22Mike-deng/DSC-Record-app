@@ -18,11 +18,18 @@ data class CreationRecord(
     val albumId: Long?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /** 置顶时间；null 表示未置顶。列表按「置顶优先，其次更新时间」排序。 */
+    val pinnedAt: Instant? = null,
 ) {
     /** 一条记录的全部图片：首图在前。视频记录只含 contentUrl。 */
     val allImageUrls: List<String>
         get() = listOf(contentUrl) + imageUrls
+
+    val isPinned: Boolean get() = pinnedAt != null
 }
+
+/** 每条类型（图片 / 视频）最多可置顶的记录数。 */
+const val MAX_PINNED = 10
 
 /** 单条图片记录的图片数量上限。 */
 const val MAX_IMAGES = 5

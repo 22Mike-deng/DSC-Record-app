@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -84,6 +85,7 @@ private data class ExportRequest(
  */
 @Composable
 fun CollectionLibraryScreen(
+    onBack: () -> Unit,
     onOpenCategory: (Long) -> Unit,
     onOpenAlbum: (Long) -> Unit,
     categoryViewModel: CategoryViewModel = viewModel(factory = CategoryViewModel.Factory),
@@ -131,11 +133,13 @@ fun CollectionLibraryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
         LiTopBar(
             title = "分类专辑",
             subtitle = "分类归位，专辑收灵感",
+            onBack = onBack,
             actions = {
                 LiIconButton(
                     onClick = { createTarget = section },

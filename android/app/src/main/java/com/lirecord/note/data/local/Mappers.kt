@@ -41,6 +41,7 @@ fun CreationRecordEntity.toDomain(): CreationRecord = CreationRecord(
     albumId = albumId,
     createdAt = Instant.ofEpochMilli(createdAt),
     updatedAt = Instant.ofEpochMilli(updatedAt),
+    pinnedAt = pinnedAt?.let { Instant.ofEpochMilli(it) },
 )
 
 fun RecordWithRelations.toDomain(): RecordDetails = RecordDetails(

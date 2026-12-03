@@ -12,14 +12,17 @@ import com.lirecord.note.domain.repository.AlbumRepository
 import com.lirecord.note.domain.repository.AlbumWithCount
 import com.lirecord.note.domain.repository.CategoryRepository
 import com.lirecord.note.domain.repository.CategoryWithCount
+import com.lirecord.note.domain.repository.PinResult
 import com.lirecord.note.domain.repository.RecordRepository
 import com.lirecord.note.ui.appContainer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,10 +51,13 @@ data class RecordListUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordListViewModel(
     private val selection: RecordsSelection,
-    recordRepository: RecordRepository,
+    private val recordRepository: RecordRepository,
     categoryRepository: CategoryRepository,
     albumRepository: AlbumRepository,
 ) : ViewModel() {
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
 
     private val categoryFilter = MutableStateFlow<Long?>(null)
     private val albumFilter = MutableStateFlow<Long?>(null)
@@ -113,6 +119,25 @@ class RecordListViewModel(
     fun clearFilters() {
         categoryFilter.value = null
         albumFilter.value = null
+    }
+
+    /** 置顶 / 取消置顶；上限按类型分别计算，超出时只提示、不改数据。 */
+    fun togglePin(recordId: Long) {
+        val details = uiState.value.records.firstOrNull { it.record.id == recordId } ?: return
+        val target = !details.record.isPinned
+        viewModelScope.launch {
+            when (val result = recordRepository.setPinned(recordId, target)) {
+                is PinResult.Success -> _messages.trySend(
+                    if (target) "已置顶「${details.record.title}」" else "已取消置顶「${details.record.title}」",
+                )
+
+                is PinResult.LimitReached -> _messages.trySend(
+                    "${details.record.type.displayName}记录最多置顶 ${result.limit} 条，先取消一条再试",
+                )
+
+                is PinResult.Failure -> _messages.trySend(result.message)
+            }
+        }
     }
 
     companion object {

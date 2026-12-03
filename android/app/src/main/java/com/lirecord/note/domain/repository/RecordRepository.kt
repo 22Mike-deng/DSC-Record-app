@@ -28,6 +28,12 @@ interface RecordRepository {
 
     suspend fun deleteRecord(id: Long): Boolean
 
+    /**
+     * 置顶 / 取消置顶。每种类型各自上限 [com.lirecord.note.domain.model.MAX_PINNED] 条，
+     * 超出时返回 [PinResult.LimitReached]，由界面提示先取消一条。
+     */
+    suspend fun setPinned(id: Long, pinned: Boolean): PinResult
+
     /** 编辑记录时预加载的分类 / 专辑无效引用检查。 */
     suspend fun countByCategory(categoryId: Long): Int
 }

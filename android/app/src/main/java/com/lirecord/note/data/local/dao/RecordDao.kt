@@ -29,7 +29,7 @@ interface RecordDao {
                OR title LIKE '%' || :keyword || '%' ESCAPE '\'
                OR content_url LIKE '%' || :keyword || '%' ESCAPE '\'
                OR prompt LIKE '%' || :keyword || '%' ESCAPE '\')
-        ORDER BY updated_at DESC, id DESC
+        ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC
         """,
     )
     fun observeRecords(
@@ -45,7 +45,7 @@ interface RecordDao {
         """
         SELECT * FROM creation_records
         WHERE (:type IS NULL OR record_type = :type)
-        ORDER BY updated_at DESC, id DESC
+        ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC
         LIMIT :limit
         """,
     )
@@ -105,4 +105,12 @@ interface RecordDao {
 
     @Query("SELECT * FROM creation_records ORDER BY created_at ASC, id ASC")
     suspend fun getAllForBackup(): List<CreationRecordEntity>
+
+    /** 某类型当前已置顶数量，用于 10 条上限判断。 */
+    @Query("SELECT COUNT(*) FROM creation_records WHERE record_type = :type AND pinned_at IS NOT NULL")
+    suspend fun countPinned(type: String): Int
+
+    /** 置顶传当前时间，取消置顶传 null。 */
+    @Query("UPDATE creation_records SET pinned_at = :pinnedAt WHERE id = :id")
+    suspend fun setPinnedAt(id: Long, pinnedAt: Long?): Int
 }

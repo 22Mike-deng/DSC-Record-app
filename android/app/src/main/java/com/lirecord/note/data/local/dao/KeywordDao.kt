@@ -13,6 +13,10 @@ interface KeywordDao {
     @Query("SELECT * FROM keywords WHERE kind = :kind AND category = :category ORDER BY created_at DESC, id DESC")
     fun observe(kind: String, category: String): Flow<List<KeywordEntity>>
 
+    /** 整个大类的关键词，用于跨子类搜索。 */
+    @Query("SELECT * FROM keywords WHERE kind = :kind ORDER BY category, created_at DESC, id DESC")
+    fun observeKind(kind: String): Flow<List<KeywordEntity>>
+
     @Query("SELECT COUNT(*) FROM keywords WHERE kind = :kind AND category = :category")
     fun observeCount(kind: String, category: String): Flow<Int>
 
@@ -28,6 +32,9 @@ interface KeywordDao {
 
     @Query("DELETE FROM keywords WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM keywords WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>): Int
 
     @Query("DELETE FROM keywords WHERE kind = :kind AND category = :category")
     suspend fun clearCategory(kind: String, category: String): Int

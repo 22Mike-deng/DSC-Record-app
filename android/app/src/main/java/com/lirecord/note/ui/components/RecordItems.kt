@@ -1,9 +1,11 @@
 package com.lirecord.note.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,13 +67,15 @@ fun BrandMark(size: Dp = 42.dp) {
 }
 
 /**
- * 图片记录的网格卡片：封面 + 标题 + 分类 + 更新时间。
+ * 图片记录的网格卡片：封面 + 标题 + 分类 + 更新时间。长按进入置顶操作。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RecordGridCard(
     details: RecordDetails,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = LocalLiColors.current
     val tone = toneOf(details.category.id)
@@ -81,7 +86,7 @@ fun RecordGridCard(
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surface)
             .border(1.dp, colors.line, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp),
     ) {
         Box {
@@ -100,6 +105,13 @@ fun RecordGridCard(
                     .align(Alignment.TopStart)
                     .padding(7.dp),
             )
+            if (details.record.isPinned) {
+                PinBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp),
+                )
+            }
         }
         Spacer(Modifier.height(9.dp))
         Text(
@@ -141,13 +153,15 @@ fun RecordGridCard(
 }
 
 /**
- * 视频记录行：不内嵌播放器，仅展示入口（FR-VID-03 / FR-VID-04）。
+ * 视频记录行：不内嵌播放器，仅展示入口（FR-VID-03 / FR-VID-04）。长按进入置顶操作。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoRow(
     details: RecordDetails,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = LocalLiColors.current
     Row(
@@ -156,7 +170,7 @@ fun VideoRow(
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surface)
             .border(1.dp, colors.line, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -171,13 +185,24 @@ fun VideoRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = details.record.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (details.record.isPinned) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = "已置顶",
+                        tint = colors.primary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = details.record.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = buildString {

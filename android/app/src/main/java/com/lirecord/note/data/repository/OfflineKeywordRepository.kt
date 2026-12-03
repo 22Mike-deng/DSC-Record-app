@@ -33,6 +33,9 @@ class OfflineKeywordRepository(
     override fun observe(kind: KeywordKind, categoryCode: String): Flow<List<Keyword>> =
         dao.observe(kind.stored, categoryCode).map { rows -> rows.map { it.toDomain() } }
 
+    override fun observeKind(kind: KeywordKind): Flow<List<Keyword>> =
+        dao.observeKind(kind.stored).map { rows -> rows.map { it.toDomain() } }
+
     override fun observeCount(kind: KeywordKind, categoryCode: String): Flow<Int> =
         dao.observeCount(kind.stored, categoryCode)
 
@@ -57,6 +60,10 @@ class OfflineKeywordRepository(
     }
 
     override suspend fun delete(id: Long) = dao.delete(id)
+
+    override suspend fun deleteAll(ids: List<Long>): Int = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) 0 else dao.deleteByIds(ids)
+    }
 
     override suspend fun clearCategory(kind: KeywordKind, categoryCode: String): Int =
         dao.clearCategory(kind.stored, categoryCode)

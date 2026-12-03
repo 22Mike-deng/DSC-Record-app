@@ -10,6 +10,9 @@ interface KeywordRepository {
 
     fun observe(kind: KeywordKind, categoryCode: String): Flow<List<Keyword>>
 
+    /** 整个大类的关键词，供搜索使用。 */
+    fun observeKind(kind: KeywordKind): Flow<List<Keyword>>
+
     fun observeCount(kind: KeywordKind, categoryCode: String): Flow<Int>
 
     /** 当前子类已有关键词，用于导入前算重复。 */
@@ -22,6 +25,9 @@ interface KeywordRepository {
     suspend fun addAll(kind: KeywordKind, categoryCode: String, texts: List<String>): Int
 
     suspend fun delete(id: Long)
+
+    /** 批量删除（多选删除用），返回实际删除条数。 */
+    suspend fun deleteAll(ids: List<Long>): Int
 
     suspend fun clearCategory(kind: KeywordKind, categoryCode: String): Int
 

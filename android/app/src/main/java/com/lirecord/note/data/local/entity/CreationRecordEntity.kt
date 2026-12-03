@@ -33,6 +33,7 @@ import com.lirecord.note.domain.model.RecordType
     ],
     indices = [
         Index(name = "idx_records_type_updated", value = ["record_type", "updated_at", "id"]),
+        Index(name = "idx_records_type_pinned", value = ["record_type", "pinned_at"]),
         Index(name = "idx_records_category_updated", value = ["category_id", "updated_at"]),
         Index(name = "idx_records_album_updated", value = ["album_id", "updated_at"]),
         Index(name = "idx_records_created", value = ["created_at"]),
@@ -53,4 +54,6 @@ data class CreationRecordEntity(
     @ColumnInfo(name = "album_id") val albumId: Long? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** 置顶时间；null 表示未置顶。列表按「置顶优先，其次更新时间」排序。 */
+    @ColumnInfo(name = "pinned_at") val pinnedAt: Long? = null,
 )
