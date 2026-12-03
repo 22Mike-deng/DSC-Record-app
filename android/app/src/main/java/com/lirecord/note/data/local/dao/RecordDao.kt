@@ -40,12 +40,13 @@ interface RecordDao {
         keyword: String?,
     ): Flow<List<RecordWithRelations>>
 
+    /** 首页「最近记录」：严格按更新时间，不含置顶排序，避免旧置顶条目挤掉真正的最近记录。 */
     @Transaction
     @Query(
         """
         SELECT * FROM creation_records
         WHERE (:type IS NULL OR record_type = :type)
-        ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC
+        ORDER BY updated_at DESC, id DESC
         LIMIT :limit
         """,
     )
