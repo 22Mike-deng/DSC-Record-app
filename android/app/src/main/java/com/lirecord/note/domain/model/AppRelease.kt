@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.25",
+            date = "2026-12-03",
+            highlights = listOf(
+                "新增浏览器：输入网址即可浏览，支持前进后退、刷新与用系统浏览器打开",
+                "新增图片加水印：平铺、对角、居中、四角、底栏、单点六种布局，实时预览",
+                "水印可调字号、不透明度、颜色、倾斜角度与间距，保存前可对比原图",
+            ),
+        ),
+        AppRelease(
             version = "1.0.24",
             date = "2026-12-02",
             highlights = listOf(

@@ -14,6 +14,18 @@ enum class ToolId(val route: String, val title: String, val description: String,
         description = "多格式压缩，前后对比看效果",
         defaultIcon = ToolIcon.COMPRESS,
     ),
+    WATERMARK(
+        route = "tool-watermark",
+        title = "图片加水印",
+        description = "文字水印，六种布局实时预览",
+        defaultIcon = ToolIcon.WATERMARK,
+    ),
+    BROWSER(
+        route = "tool-browser",
+        title = "浏览器",
+        description = "输入网址即可浏览网页",
+        defaultIcon = ToolIcon.WEB,
+    ),
     ;
 
     companion object {
@@ -30,6 +42,8 @@ enum class ToolIcon(val label: String) {
     PALETTE("调色"),
     BOLT("闪电"),
     STAR("星标"),
+    WATERMARK("水印"),
+    WEB("浏览"),
     TOOL("工具"),
     ;
 
