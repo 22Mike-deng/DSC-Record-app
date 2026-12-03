@@ -20,6 +20,14 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.0.27",
+            date = "2026-12-03",
+            highlights = listOf(
+                "修复词云库、工具页标题被状态栏遮住的问题",
+                "图片分割、压缩、加水印、浏览器与模型设置页顶部同步留出状态栏空间",
+            ),
+        ),
+        AppRelease(
             version = "1.0.26",
             date = "2026-12-03",
             highlights = listOf(
