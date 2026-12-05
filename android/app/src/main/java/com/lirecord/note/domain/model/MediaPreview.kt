@@ -13,6 +13,8 @@ data class MediaPreview(
     val kind: PreviewKind,
     val playUrl: String? = null,
     val coverUrl: String? = null,
+    /** 无法解析出媒体时的原始网页地址，供内嵌网页预览使用。 */
+    val pageUrl: String? = null,
     val title: String? = null,
     val platform: String? = null,
     val definition: String? = null,

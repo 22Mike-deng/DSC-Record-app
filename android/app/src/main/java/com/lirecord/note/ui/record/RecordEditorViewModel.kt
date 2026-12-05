@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.lirecord.note.data.link.LinkPreviewRepository
+import com.lirecord.note.data.link.ShareTextParser
 import com.lirecord.note.data.local.datastore.DraftPayload
 import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
@@ -216,7 +217,22 @@ class RecordEditorViewModel(
 
     fun onTitleChange(value: String) = mutate { it.copy(title = value) }
 
-    fun onUrlChange(value: String) = mutate { it.copy(contentUrl = value) }
+    /**
+     * 作品链接输入。
+     *
+     * 如果粘贴进来的是分享口令（夹带文案），自动抽出其中的链接并立刻发起预览；
+     * 纯链接输入保持原样，不影响手动输入。
+     */
+    fun onUrlChange(value: String) {
+        val extracted = ShareTextParser.extractFirst(value)
+        if (extracted != null && ShareTextParser.isShareText(value)) {
+            mutate { it.copy(contentUrl = extracted) }
+            _events.trySend(EditorEvent.Message("已识别出分享口令中的链接"))
+            requestPreview()
+        } else {
+            mutate { it.copy(contentUrl = value) }
+        }
+    }
 
     /**
      * 切换图片来源。两类来源的输入形态完全不同，切换时清空已填的图片，

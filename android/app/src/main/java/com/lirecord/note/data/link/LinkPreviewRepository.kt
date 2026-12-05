@@ -35,11 +35,20 @@ class LinkPreviewRepository(
         }
 
         val host = LinkUrl.host(url) ?: throw LinkPreviewException("无法识别链接的站点")
-        val path = LinkUrl.path(url)
         val extension = LinkUrl.extension(url)
 
         return when {
             isDoubaoVideoShare(host, url) -> resolveDoubao(url)
+
+            // 抖音的页面与接口都由 JS + 签名驱动，抓 HTML 拿不到媒体，也可能被风控拦下；
+            // 直接交给内嵌网页预览，由页面自己播放，避免误报「无法访问」。
+            isDouyinHost(host) -> MediaPreview(
+                kind = PreviewKind.PAGE,
+                pageUrl = url,
+                title = "抖音作品页",
+                platform = "抖音",
+                note = "抖音不提供站外直链，已在内嵌预览中打开原页面；视频请在页面里点播放",
+            )
 
             extension in IMAGE_EXTENSIONS -> MediaPreview(
                 kind = PreviewKind.IMAGE,
@@ -54,9 +63,12 @@ class LinkPreviewRepository(
                 note = if (extension == "m3u8") "HLS 流地址，部分设备可能无法直接播放" else null,
             )
 
-            else -> resolveHtmlPreview(url, host, path)
+            else -> resolveHtmlPreview(url, host)
         }
     }
+
+    private fun isDouyinHost(host: String): Boolean =
+        host == "douyin.com" || host.endsWith(".douyin.com")
 
     private fun isDoubaoVideoShare(host: String, url: String): Boolean {
         if (!host.endsWith("doubao.com")) return false
@@ -93,7 +105,7 @@ class LinkPreviewRepository(
         return DoubaoShareParser.parse(body)
     }
 
-    private fun resolveHtmlPreview(url: String, host: String, path: String): MediaPreview {
+    private fun resolveHtmlPreview(url: String, host: String): MediaPreview {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", BROWSER_UA)
@@ -132,11 +144,20 @@ class LinkPreviewRepository(
 
             else -> MediaPreview(
                 kind = PreviewKind.PAGE,
-                title = title?.unescapeHtml() ?: path.ifBlank { host },
+                pageUrl = url,
+                title = title?.unescapeHtml() ?: pageTitle(host),
                 platform = host,
-                note = "该站点没有提供可直接播放的媒体，已保存为普通网页链接",
+                note = "页面已在内嵌预览中加载；部分站点（如抖音）不提供站外直链，视频需在页面里点播放",
             )
         }
+    }
+
+    /** 没有 og:title 时给一个能读的标题，不要把 `/xxxx/` 这种路径当标题。 */
+    private fun pageTitle(host: String): String = when {
+        host.endsWith("douyin.com") -> "抖音作品页"
+        host.endsWith("xiaohongshu.com") -> "小红书笔记"
+        host.endsWith("bilibili.com") || host.endsWith("b23.tv") -> "哔哩哔哩页面"
+        else -> host
     }
 
     private fun ogValue(html: String, property: String): String? {

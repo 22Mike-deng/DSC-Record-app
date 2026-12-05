@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
@@ -52,6 +54,7 @@ import coil.compose.AsyncImage
 import com.lirecord.note.data.link.LinkUrl
 import com.lirecord.note.domain.model.PreviewKind
 import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.ui.components.InlineWebPreview
 import com.lirecord.note.ui.components.PrimaryButton
 import com.lirecord.note.ui.components.SecondaryButton
 import com.lirecord.note.ui.theme.LocalLiColors
@@ -166,7 +169,8 @@ fun LinkPreviewDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .padding(18.dp),
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -263,6 +267,14 @@ fun LinkPreviewDialog(
                                         .background(Color.Black),
                                 )
                             }
+
+                            // 解析不出媒体直链时内嵌原页面：抖音这类站点只有页面里才能看
+                            preview.pageUrl != null -> InlineWebPreview(
+                                url = preview.pageUrl,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(300.dp),
+                            )
 
                             else -> Column(
                                 modifier = Modifier

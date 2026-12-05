@@ -264,7 +264,7 @@ fun RecordEditorScreen(
                     label = if (state.type == RecordType.IMAGE) "图片链接 *" else "作品链接 *",
                     maxLength = 2048,
                     error = state.errors.contentUrl,
-                    helper = "仅保存链接，不会上传或下载作品文件",
+                    helper = "仅保存链接；可直接粘贴分享口令，会自动识别其中的链接并预览",
                     leadingIcon = Icons.Filled.Link,
                 )
                 if (state.contentUrl.isNotBlank()) {

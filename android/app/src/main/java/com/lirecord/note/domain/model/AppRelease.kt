@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.1.1",
+            date = "2026-12-05",
+            highlights = listOf(
+                "修复视频链接预览：抖音这类不提供直链的站点改为内嵌网页预览，不再只提示「没有可预览的媒体」",
+                "作品链接支持直接粘贴分享口令，自动提取其中的链接并立即预览",
+                "预览标题不再把 /xxxx/ 这样的路径当成作品名",
+            ),
+        ),
+        AppRelease(
             version = "1.1.0",
             date = "2026-12-03",
             highlights = listOf(
