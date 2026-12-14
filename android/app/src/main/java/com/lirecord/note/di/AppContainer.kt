@@ -78,9 +78,10 @@ class AppContainer(context: Context) {
     val keywordCategoryStore = KeywordCategoryStore(appContext)
     val keywordAnalyzer = KeywordAnalyzer(aiClient)
 
-    /** Skills：提示词收录、来源地址与示例补种标记。 */
+    /** Skills：提示词收录、来源地址、专属备份与示例补种标记。 */
     private val skillsSeedStore = SkillsSeedStore(appContext)
-    val skillRepository: SkillRepository = OfflineSkillRepository(database, skillsSeedStore)
+    val skillRepository: SkillRepository =
+        OfflineSkillRepository(appContext, database, skillsSeedStore)
 
     /** 后台分析任务队列：投递后即脱离页面运行，结果落库。 */
     private val analysisJobRepository = AnalysisJobRepository(database.analysisJobDao())

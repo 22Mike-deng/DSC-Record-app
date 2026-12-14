@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.2.1",
+            date = "2026-12-14",
+            highlights = listOf(
+                "Skills 页支持导入 / 导出备份，类别、来源、置顶与收藏都一并带走",
+                "Skills 备份是独立 JSON 文件，不影响设置页的全量备份",
+                "导入自动跳过重复项，同一份备份反复导入也不会出现两遍",
+            ),
+        ),
+        AppRelease(
             version = "1.2.0",
             date = "2026-12-14",
             highlights = listOf(

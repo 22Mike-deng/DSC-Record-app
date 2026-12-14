@@ -3,6 +3,8 @@ package com.lirecord.note.ui.skills
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lirecord.note.domain.model.Skill
+import com.lirecord.note.ui.components.LiIconButton
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
 import com.lirecord.note.ui.components.PlaceholderState
@@ -53,6 +61,9 @@ import com.lirecord.note.ui.theme.LocalLiColors
 
 /** 编辑弹窗的目标：skill 为 null 表示新增。 */
 private data class EditingTarget(val skill: Skill?)
+
+/** 导出文件名固定不带时间戳：Skills 备份是长期快照，反复导出应覆盖同一份而不是攒一堆副本。 */
+private const val SKILLS_BACKUP_FILE_NAME = "DSC-Record-Skills.lirecord.json"
 
 /**
  * Skills 一级页面：类别 chip + 搜索 + 单列卡片列表。
@@ -72,6 +83,7 @@ fun SkillsScreen(
 
     var editing by remember { mutableStateOf<EditingTarget?>(null) }
     var expandedId by remember { mutableStateOf<Long?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     // 展开弹窗跟着列表数据走：收藏/置顶后内容即时更新，条目被删则自动关闭
     val expandedSkill = expandedId?.let { id -> state.skills.firstOrNull { it.id == id } }
 
@@ -80,6 +92,15 @@ fun SkillsScreen(
     }
     // Application 已在启动时补种；这里再补一次是幂等的兜底，避免冷启动竞争
     LaunchedEffect(Unit) { viewModel.seedSampleIfNeeded() }
+
+    // 只在用户确认路径（uri 非 null）后才真正读写，取消选择不留任何提示
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) viewModel.exportTo(uri) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) viewModel.importFrom(uri) }
 
     fun copyPrompt(skill: Skill) {
         clipboard.setText(AnnotatedString(skill.prompt))
@@ -115,6 +136,36 @@ fun SkillsScreen(
             LiTopBar(
                 title = "Skills",
                 subtitle = "共 ${state.totalCount} 条 · 复制提示词，粘贴给豆包即可安装",
+                actions = {
+                    // 「更多」里只放 Skills 专属备份：设置页那份是全量备份，混在一起会让用户分不清导出了什么
+                    Box {
+                        LiIconButton(onClick = { menuOpen = true }, contentDescription = "更多") {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("导入 Skills 备份") },
+                                leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
+                                onClick = {
+                                    menuOpen = false
+                                    importLauncher.launch(arrayOf("application/json"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("导出 Skills 备份") },
+                                leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
+                                onClick = {
+                                    menuOpen = false
+                                    exportLauncher.launch(SKILLS_BACKUP_FILE_NAME)
+                                },
+                            )
+                        }
+                    }
+                },
             )
 
             LazyRow(

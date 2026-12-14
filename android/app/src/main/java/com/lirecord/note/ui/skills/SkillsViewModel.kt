@@ -1,5 +1,6 @@
 package com.lirecord.note.ui.skills
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -161,6 +162,31 @@ class SkillsViewModel(
     /** 兜底补种：Application 里的补种若还没跑完，进入页面时再执行一次（幂等）。 */
     fun seedSampleIfNeeded() {
         viewModelScope.launch { repository.seedSampleIfNeeded() }
+    }
+
+    /**
+     * 导出 Skills 专属备份。
+     *
+     * 导出是「选完保存位置就开始写」，几百条只是几毫秒的 IO，
+     * 因此不做进度条，完成后一条 toast 即可。也不拦截空库：允许导出 0 条。
+     */
+    fun exportTo(uri: Uri) {
+        viewModelScope.launch {
+            repository.exportTo(uri)
+                .onSuccess { count -> _messages.send("已导出 $count 条 Skills") }
+                .onFailure { error ->
+                    _messages.send(error.message ?: "导出失败，请重新选择保存位置")
+                }
+        }
+    }
+
+    /** 导入 Skills 专属备份；统计文案（新增 / 跳过重复 / 失败）由结果自带。 */
+    fun importFrom(uri: Uri) {
+        viewModelScope.launch {
+            repository.importFrom(uri)
+                .onSuccess { summary -> _messages.send(summary.message) }
+                .onFailure { error -> _messages.send(error.message ?: "导入失败，请确认文件格式") }
+        }
     }
 
     companion object {

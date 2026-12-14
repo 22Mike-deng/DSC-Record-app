@@ -49,6 +49,23 @@ interface SkillRepository {
     suspend fun setFavorite(id: Long, favorite: Boolean): Boolean
 
     /**
+     * 导出 Skills 专属备份到 [uri]。
+     *
+     * 只含 Skills，与设置页的全量备份（分类 / 专辑 / 作品）无关，两者文件格式互不识别。
+     *
+     * @return 成功时带导出条数（可以为 0：空库也允许导出）。
+     */
+    suspend fun exportTo(uri: android.net.Uri): Result<Int>
+
+    /**
+     * 从 [uri] 导入 Skills 专属备份。
+     *
+     * 只增不改：按 `(name, prompt, sourceUrl)` 去重（含同一文件内的重复），
+     * 收藏 / 置顶 / 创建时间等展示字段原样恢复。整批一个事务，任何一条写库失败整体回滚。
+     */
+    suspend fun importFrom(uri: android.net.Uri): Result<SkillImportSummary>
+
+    /**
      * 首次安装或从旧版本升级后补种示例 Skill。
      *
      * 用 DataStore 的 `skills_seeded` 标记保证只种一次：用户删掉示例后不会再被加回来；
