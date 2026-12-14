@@ -20,6 +20,19 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.2.0",
+            date = "2026-12-14",
+            highlights = listOf(
+                "底部导航新增 Skills 页：收录安装提示词，复制后粘贴给豆包即可使用",
+                "类别完全自己定义，新增时随手填「视频 / 绘图 / 写作」，页面按已用类别自动生成筛选",
+                "卡片可翻转看来源：网页链接一键打开，git 地址一键复制",
+                "支持置顶与收藏，常用的 Skill 排在最前面；也能按名称、提示词、来源模糊搜索",
+                "新增 / 编辑时自动拦重复，同一条提示词不会存两遍",
+                "备份包含 Skills 提示词，旧版备份文件仍可正常导入",
+                "首页创作库统计新增 Skills 条数",
+            ),
+        ),
+        AppRelease(
             version = "1.1.1",
             date = "2026-12-05",
             highlights = listOf(

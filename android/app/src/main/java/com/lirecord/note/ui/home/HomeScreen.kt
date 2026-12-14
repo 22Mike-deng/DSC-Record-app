@@ -130,6 +130,7 @@ fun HomeScreen(
                 total = state.counts.total,
                 images = state.counts.images,
                 videos = state.counts.videos,
+                skills = state.skillCount,
                 expanded = libraryExpanded,
                 onToggle = { libraryExpanded = !libraryExpanded },
                 onRecordImage = { onOpenEditor(RecordType.IMAGE) },
@@ -204,6 +205,7 @@ private fun LibraryCard(
     total: Int,
     images: Int,
     videos: Int,
+    skills: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
     onRecordImage: () -> Unit,
@@ -309,6 +311,7 @@ private fun LibraryCard(
                     LibraryStat(value = total.toString(), label = "全部记录", modifier = Modifier.weight(1f))
                     LibraryStat(value = images.toString(), label = "图片", modifier = Modifier.weight(1f))
                     LibraryStat(value = videos.toString(), label = "视频", modifier = Modifier.weight(1f))
+                    LibraryStat(value = skills.toString(), label = "Skills", modifier = Modifier.weight(1f))
                 }
 
                 Spacer(Modifier.height(18.dp))
@@ -330,7 +333,7 @@ private fun LibraryCard(
                 // 收起态只留一行摘要，把首屏空间让给作品瀑布流。
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "共 $total 条 · 图片 $images · 视频 $videos",
+                    text = "共 $total 条 · 图片 $images · 视频 $videos · Skills $skills",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.78f),
                 )

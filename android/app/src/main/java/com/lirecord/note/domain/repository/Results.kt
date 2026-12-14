@@ -30,12 +30,24 @@ sealed interface PinResult {
 
 /**
  * 备份导入统计（FR-BACKUP-07）。
+ *
+ * [addedSkills] / [skippedSkills] 默认为 0，旧备份（v1，没有 skills 段）导入后文案保持原样。
  */
 data class ImportSummary(
     val addedRecords: Int,
     val skippedRecords: Int,
     val failedRecords: Int,
+    val addedSkills: Int = 0,
+    val skippedSkills: Int = 0,
 ) {
     val message: String
-        get() = "导入完成：新增 $addedRecords 条，跳过 $skippedRecords 条，失败 $failedRecords 条"
+        get() {
+            val base = "导入完成：新增 $addedRecords 条，跳过 $skippedRecords 条，失败 $failedRecords 条"
+            // 只有备份里确实带 Skills 时才追加，避免旧备份的提示变长
+            return if (addedSkills + skippedSkills == 0) {
+                base
+            } else {
+                "$base，Skills 新增 $addedSkills 条 / 跳过 $skippedSkills 条"
+            }
+        }
 }

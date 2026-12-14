@@ -87,8 +87,13 @@ private fun LiRecordApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
 
-    // 一级页面只剩首页 / 图片视频 / 工具；分类专辑与词云库收进右下角悬浮球。
+    // 一级页面改首页 / 图片视频 / 工具 / Skills；分类专辑与词云库收进右下角悬浮球。
+    // 悬浮球只在这几个旧页面出现，Skills 页有自己的加号按钮，不需要球。
     val showBottomBar = route == Routes.HOME ||
+        route == Routes.RECORDS ||
+        route == Routes.TOOLS ||
+        route == Routes.SKILLS
+    val showFloatingBall = route == Routes.HOME ||
         route == Routes.RECORDS ||
         route == Routes.TOOLS
 
@@ -120,7 +125,7 @@ private fun LiRecordApp() {
                     .padding(bottom = 88.dp),
             )
 
-            if (showBottomBar) {
+            if (showFloatingBall) {
                 BallScrim(visible = ballExpanded, onDismiss = { ballExpanded = false })
                 FloatingBallMenu(
                     expanded = ballExpanded,

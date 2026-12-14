@@ -171,7 +171,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Filled.FileDownload,
                 title = "导出备份",
-                subtitle = "保存全部记录、分类和专辑为 JSON 文件",
+                subtitle = "保存全部记录、分类、专辑与 Skills 提示词为 JSON 文件",
                 onClick = {
                     exportLauncher.launch("DSC-Record_备份.lirecord.json")
                 },
@@ -230,7 +230,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(18.dp))
             InlineNote(
                 icon = Icons.Filled.Info,
-                text = "备份文件不包含图片或视频源文件，只包含链接与文字。",
+                text = "备份文件不包含图片或视频源文件，只包含链接、文字与 Skills 提示词。",
             )
 
             Spacer(Modifier.height(26.dp))

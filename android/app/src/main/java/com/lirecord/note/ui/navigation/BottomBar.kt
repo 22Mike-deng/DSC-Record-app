@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
@@ -38,12 +39,15 @@ private data class TabItem(
 )
 
 /**
- * 底部 3 个 Tab。分类专辑与词云库不再占位，改由右下角悬浮球进入。
+ * 底部 4 个 Tab。分类专辑与词云库不占位，改由右下角悬浮球进入。
+ *
+ * Skills 标签保持英文原样（与产品对齐），4 个 Tab 平均分配宽度，标签不换行。
  */
 private val tabs = listOf(
     TabItem(Routes.HOME, "首页", Icons.Filled.Home),
     TabItem(Routes.RECORDS, "图片视频", Icons.Filled.PhotoLibrary),
     TabItem(Routes.TOOLS, "工具", Icons.Filled.Build),
+    TabItem(Routes.SKILLS, "Skills", Icons.Filled.Extension),
 )
 
 @Composable

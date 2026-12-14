@@ -11,6 +11,7 @@ import com.lirecord.note.data.local.Converters
 import com.lirecord.note.data.local.dao.AlbumDao
 import com.lirecord.note.data.local.dao.CategoryDao
 import com.lirecord.note.data.local.dao.RecordDao
+import com.lirecord.note.data.local.dao.SkillDao
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
 import com.lirecord.note.data.local.dao.AnalysisJobDao
@@ -18,11 +19,13 @@ import com.lirecord.note.data.local.dao.KeywordDao
 import com.lirecord.note.data.local.entity.AnalysisJobEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
 import com.lirecord.note.data.local.entity.KeywordEntity
+import com.lirecord.note.data.local.entity.SkillEntity
 
 /**
  * 本地数据库。不使用破坏性迁移（《03-数据库设计》13）。
  *
  * v1 → v2：创建记录表增加 `image_urls`，用于一条图片记录存多张图（上限 5）。
+ * v5 → v6：新增 Skills 收录表。
  */
 @Database(
     entities = [
@@ -31,8 +34,9 @@ import com.lirecord.note.data.local.entity.KeywordEntity
         CreationRecordEntity::class,
         KeywordEntity::class,
         AnalysisJobEntity::class,
+        SkillEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -43,6 +47,7 @@ abstract class LiRecordDatabase : RoomDatabase() {
     abstract fun albumDao(): AlbumDao
     abstract fun keywordDao(): KeywordDao
     abstract fun analysisJobDao(): AnalysisJobDao
+    abstract fun skillDao(): SkillDao
 
     companion object {
         const val NAME = "lirecord.db"
@@ -107,9 +112,46 @@ abstract class LiRecordDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5 → v6：新增 Skills 收录表。
+         *
+         * 建表语句必须与 KSP 生成的 `6.json` 完全一致（含 `favorite` 的 DEFAULT 0），
+         * 否则 Room 打开数据库时会因 schema 校验失败直接崩溃。
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `skills` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`prompt` TEXT NOT NULL, " +
+                        "`source_url` TEXT, " +
+                        "`favorite` INTEGER NOT NULL DEFAULT 0, " +
+                        "`pinned_at` INTEGER, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_skills_category_updated` " +
+                        "ON `skills` (`category`, `updated_at`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_skills_pinned_favorite` " +
+                        "ON `skills` (`pinned_at`, `favorite`)",
+                )
+            }
+        }
+
         fun build(context: Context): LiRecordDatabase =
             Room.databaseBuilder(context, LiRecordDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                )
                 .build()
     }
 }

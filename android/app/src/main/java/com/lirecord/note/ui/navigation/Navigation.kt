@@ -20,6 +20,7 @@ import com.lirecord.note.ui.record.RecordListScreen
 import com.lirecord.note.ui.search.SearchScreen
 import com.lirecord.note.ui.settings.ModelSettingsScreen
 import com.lirecord.note.ui.settings.SettingsScreen
+import com.lirecord.note.ui.skills.SkillsScreen
 import com.lirecord.note.domain.model.ToolId
 import com.lirecord.note.ui.tools.CompressToolScreen
 import com.lirecord.note.ui.tools.SplitToolScreen
@@ -37,6 +38,8 @@ object Routes {
     const val LIBRARY = "library"
     const val WORD_CLOUD = "wordcloud"
     const val TOOLS = "tools"
+    /** Skills 提示词库，第四个一级 Tab。 */
+    const val SKILLS = "skills"
     const val EDITOR = "editor?type={type}&recordId={recordId}"
     const val DETAIL = "detail/{recordId}"
     const val COLLECTION = "collection/{kind}/{id}"
@@ -143,6 +146,10 @@ fun LiRecordNavHost(navController: NavHostController) {
 
         composable(Routes.TOOLS) {
             ToolsScreen(onOpenTool = { tool -> navController.navigate(tool.route) })
+        }
+
+        composable(Routes.SKILLS) {
+            SkillsScreen()
         }
 
         composable(ToolId.SPLIT.route) {

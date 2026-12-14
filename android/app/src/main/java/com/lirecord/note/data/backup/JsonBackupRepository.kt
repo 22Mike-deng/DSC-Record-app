@@ -10,8 +10,11 @@ import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
+import com.lirecord.note.data.local.entity.SkillEntity
 import com.lirecord.note.domain.model.ImageRef
 import com.lirecord.note.domain.model.RecordType
+import com.lirecord.note.domain.model.SkillInput
+import com.lirecord.note.domain.model.SkillValidator
 import com.lirecord.note.domain.repository.ImportSummary
 import com.lirecord.note.domain.validation.NameValidator
 import com.lirecord.note.domain.validation.RecordValidator
@@ -62,7 +65,8 @@ class JsonBackupRepository(
             } catch (error: Exception) {
                 throw BackupException("文件不是有效的 DSC-Record 备份 JSON")
             }
-            if (bundle.formatVersion != BackupBundle.CURRENT_FORMAT_VERSION) {
+            if (bundle.formatVersion > BackupBundle.CURRENT_FORMAT_VERSION) {
+                // 只拒绝「比本机更新」的格式；v1 旧备份没有 skills 段，按空集合继续导入
                 throw BackupException("备份格式版本 ${bundle.formatVersion} 不受支持")
             }
             merge(bundle)
@@ -103,6 +107,9 @@ class JsonBackupRepository(
             allAlbums.filter { it.id in usedAlbumIds }
         }
 
+        // 用户按筛选/单项导出时只带相关记录，Skills 是全库概念，只在整库备份里出现
+        val skills = if (scope == BackupScope.All) database.skillDao().getAllForBackup() else emptyList()
+
         return BackupBundle(
             formatVersion = BackupBundle.CURRENT_FORMAT_VERSION,
             exportedAt = Instant.now().toString(),
@@ -126,6 +133,17 @@ class JsonBackupRepository(
                     albumId = record.albumId,
                     createdAt = record.createdAt,
                     updatedAt = record.updatedAt,
+                )
+            },
+            skills = skills.map { skill ->
+                BackupSkill(
+                    name = skill.name,
+                    category = skill.category,
+                    prompt = skill.prompt,
+                    sourceUrl = skill.sourceUrl,
+                    favorite = skill.favorite != 0,
+                    pinnedAt = skill.pinnedAt,
+                    createdAt = skill.createdAt,
                 )
             },
         )
@@ -188,6 +206,8 @@ class JsonBackupRepository(
 
         var added = 0
         var skipped = 0
+        var addedSkills = 0
+        var skippedSkills = 0
 
         database.withTransaction {
             val categoryIds = HashMap<Long, Long>()
@@ -253,9 +273,53 @@ class JsonBackupRepository(
                     added++
                 }
             }
+
+            // Skills 按 (name, prompt, sourceUrl) 去重，只增不改；
+            // 字段不合法的条目直接跳过，不阻断其余 Skill 导入。
+            val skillDao = database.skillDao()
+            bundle.skills.forEach { skill ->
+                val input = SkillInput(
+                    name = skill.name,
+                    category = skill.category,
+                    prompt = skill.prompt,
+                    sourceUrl = skill.sourceUrl,
+                )
+                if (SkillValidator.validate(input).hasError) {
+                    skippedSkills++
+                    return@forEach
+                }
+                val name = skill.name.trim()
+                val category = skill.category.trim()
+                val prompt = skill.prompt.trim()
+                val source = skill.sourceUrl?.trim()?.takeIf { it.isNotEmpty() }
+                if (skillDao.countDuplicate(name, prompt, source.orEmpty(), -1L) > 0) {
+                    skippedSkills++
+                    return@forEach
+                }
+                val createdAt = skill.createdAt?.takeIf { it >= 0 } ?: System.currentTimeMillis()
+                skillDao.insert(
+                    SkillEntity(
+                        name = name,
+                        category = category,
+                        prompt = prompt,
+                        sourceUrl = source,
+                        favorite = if (skill.favorite) 1 else 0,
+                        pinnedAt = skill.pinnedAt?.takeIf { it >= 0 },
+                        createdAt = createdAt,
+                        updatedAt = createdAt,
+                    ),
+                )
+                addedSkills++
+            }
         }
 
-        return ImportSummary(addedRecords = added, skippedRecords = skipped, failedRecords = failed)
+        return ImportSummary(
+            addedRecords = added,
+            skippedRecords = skipped,
+            failedRecords = failed,
+            addedSkills = addedSkills,
+            skippedSkills = skippedSkills,
+        )
     }
 
     /** 本地图片在备份里统一换成占位符；网络链接原样保留。 */

@@ -13,9 +13,12 @@ data class BackupBundle(
     val categories: List<BackupCategory> = emptyList(),
     val albums: List<BackupAlbum> = emptyList(),
     val records: List<BackupRecord> = emptyList(),
+    /** v2 新增：Skills 提示词。v1 旧备份没有这一段，缺省为空即可正常导入。 */
+    val skills: List<BackupSkill> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_FORMAT_VERSION = 1
+        /** v1 → v2：增加 skills 段。导入时只拒绝「大于当前版本」的文件。 */
+        const val CURRENT_FORMAT_VERSION = 2
         const val SUGGESTED_FILE_NAME = "DSC-Record_备份.lirecord.json"
     }
 }
@@ -65,6 +68,23 @@ data class BackupRecord(
     val albumId: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
+)
+
+/**
+ * 一条 Skill 的备份形态。
+ *
+ * 不导出本地自增 ID：导入时按 `(name, prompt, sourceUrl)` 去重，只增不改，
+ * 所以 ID 没有跨设备意义。[createdAt] 缺省时按导入时刻补齐。
+ */
+@Serializable
+data class BackupSkill(
+    val name: String,
+    val category: String,
+    val prompt: String,
+    val sourceUrl: String? = null,
+    val favorite: Boolean = false,
+    val pinnedAt: Long? = null,
+    val createdAt: Long? = null,
 )
 
 class BackupException(message: String) : Exception(message)
