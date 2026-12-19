@@ -8,9 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 备份 v1 → v2 的兼容性约定：
- * - 新文件带 `skills` 段且版本为 2；
- * - v1 旧文件没有该段，解析后为空集合，可以继续导入（导入只拒绝「大于当前版本」）。
+ * 备份格式的版本与旧文件兼容性约定：
+ * - 当前文件版本由 [BackupBundle.CURRENT_FORMAT_VERSION] 标记（1.2.0 起 v2 带 `skills` 段，
+ *   1.2.2 起 v3 追加 `prompts` 段）；
+ * - 旧文件缺少新增段，解析后为空集合，可以继续导入（导入只拒绝「大于当前版本」）。
  */
 class BackupSkillSerializationTest {
 
@@ -20,8 +21,8 @@ class BackupSkillSerializationTest {
     }
 
     @Test
-    fun `当前格式版本为 2`() {
-        assertEquals(2, BackupBundle.CURRENT_FORMAT_VERSION)
+    fun `当前格式版本为 3`() {
+        assertEquals(3, BackupBundle.CURRENT_FORMAT_VERSION)
     }
 
     @Test

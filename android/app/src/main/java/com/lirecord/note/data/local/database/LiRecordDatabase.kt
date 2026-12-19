@@ -16,9 +16,11 @@ import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
 import com.lirecord.note.data.local.dao.AnalysisJobDao
 import com.lirecord.note.data.local.dao.KeywordDao
+import com.lirecord.note.data.local.dao.PromptDao
 import com.lirecord.note.data.local.entity.AnalysisJobEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
 import com.lirecord.note.data.local.entity.KeywordEntity
+import com.lirecord.note.data.local.entity.PromptEntity
 import com.lirecord.note.data.local.entity.SkillEntity
 
 /**
@@ -26,6 +28,7 @@ import com.lirecord.note.data.local.entity.SkillEntity
  *
  * v1 → v2：创建记录表增加 `image_urls`，用于一条图片记录存多张图（上限 5）。
  * v5 → v6：新增 Skills 收录表。
+ * v6 → v7：新增提示词库表（整段提示词 + 子类编码）。
  */
 @Database(
     entities = [
@@ -35,8 +38,9 @@ import com.lirecord.note.data.local.entity.SkillEntity
         KeywordEntity::class,
         AnalysisJobEntity::class,
         SkillEntity::class,
+        PromptEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -48,6 +52,7 @@ abstract class LiRecordDatabase : RoomDatabase() {
     abstract fun keywordDao(): KeywordDao
     abstract fun analysisJobDao(): AnalysisJobDao
     abstract fun skillDao(): SkillDao
+    abstract fun promptDao(): PromptDao
 
     companion object {
         const val NAME = "lirecord.db"
@@ -151,7 +156,39 @@ abstract class LiRecordDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 )
                 .build()
+
+        /**
+         * v6 → v7：新增提示词库表。
+         *
+         * 建表语句与索引必须与 KSP 生成的 `7.json` 完全一致（含 AUTOINCREMENT 与索引列顺序），
+         * 否则 Room 打开数据库时会因 schema 校验失败直接崩溃。
+         * 声明放在 `build` 之后：既有 v5→v6 的源码守卫按「MIGRATION_5_6 到 fun build」截取代码块，
+         * 放在两者之间会把 v7 的语句误算进 v6；Kotlin 的伴生对象属性会在首次使用前全部初始化，不受书写顺序影响。
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prompts` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`prompt` TEXT NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_prompts_kind_category_updated` " +
+                        "ON `prompts` (`kind`, `category`, `updated_at`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_prompts_kind_updated` " +
+                        "ON `prompts` (`kind`, `updated_at`)",
+                )
+            }
+        }
     }
 }

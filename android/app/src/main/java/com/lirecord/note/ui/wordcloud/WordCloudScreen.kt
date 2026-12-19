@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,16 +85,54 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 
+/** 词云库顶部两个 Tab：关键词（原有词云库）/ 提示词（整段提示词库）。 */
+enum class WordCloudTab(val index: Int, val label: String) {
+    KEYWORDS(0, "关键词"),
+    PROMPTS(1, "提示词"),
+    ;
+
+    companion object {
+        val labels: List<String> = entries.map { it.label }
+    }
+}
+
 /**
- * 词云库：按「图片 / 视频 / 组合」三类、各子类归档关键词。
+ * 词云库一级页面：顶部分「关键词 / 提示词」两个 Tab。
+ *
+ * 两个 Tab 各自拥有独立的 ViewModel 与界面状态（搜索词、选中大类 / 子类、多选都不串）：
+ * 进入哪个 Tab 就由它自己画顶栏（副标题与 actions 随 Tab 变化）与分段条，
+ * VM 挂在同一个导航条目上，切 Tab 只是换渲染哪一份，不会重建或重置状态。
+ */
+@Composable
+fun WordCloudScreen(onBack: () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(WordCloudTab.KEYWORDS) }
+    when (tab) {
+        WordCloudTab.KEYWORDS -> KeywordLibraryScreen(
+            onBack = onBack,
+            selectedTab = tab,
+            onSelectTab = { tab = it },
+        )
+
+        WordCloudTab.PROMPTS -> PromptLibraryScreen(
+            onBack = onBack,
+            selectedTab = tab,
+            onSelectTab = { tab = it },
+        )
+    }
+}
+
+/**
+ * 关键词 Tab：按「图片 / 视频 / 组合」三类、各子类归档关键词。
  *
  * 点击复制；长按进入多选，确认后批量删除；顶部搜索跨子类模糊匹配。
  * 添加、批量导入与 AI 分析收在右下角悬浮球里，不用滚到列表底部。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun WordCloudScreen(
+private fun KeywordLibraryScreen(
     onBack: () -> Unit,
+    selectedTab: WordCloudTab,
+    onSelectTab: (WordCloudTab) -> Unit,
     viewModel: WordCloudViewModel = viewModel(factory = WordCloudViewModel.Factory),
 ) {
     val colors = LocalLiColors.current
@@ -190,6 +229,15 @@ fun WordCloudScreen(
             )
 
             Spacer(Modifier.height(10.dp))
+            SegmentedTabRow(
+                labels = WordCloudTab.labels,
+                selectedIndex = selectedTab.index,
+                onSelect = { index ->
+                    if (index != selectedTab.index) onSelectTab(WordCloudTab.entries[index])
+                },
+            )
+
+            Spacer(Modifier.height(12.dp))
             SegmentedTabRow(
                 labels = KeywordKind.entries.map { it.label },
                 selectedIndex = KeywordKind.entries.indexOf(state.kind),
@@ -507,9 +555,12 @@ private fun KeywordFlow(
     }
 }
 
-/** 多选操作条：已选数量 + 全选 / 删除 / 取消。 */
+/**
+ * 多选操作条：已选数量 + 全选 / 删除 / 取消。
+ * 关键词 Tab 与提示词 Tab 共用同一条，两个 Tab 的选择交互保持一致。
+ */
 @Composable
-private fun SelectionBar(
+internal fun SelectionBar(
     selectedCount: Int,
     allSelected: Boolean,
     onToggleAll: () -> Unit,

@@ -7,6 +7,7 @@ import com.lirecord.note.data.local.database.LiRecordDatabase
 import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.KeywordCategoryStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
+import com.lirecord.note.data.local.datastore.PromptCategoryStore
 import com.lirecord.note.data.local.datastore.SkillsSeedStore
 import com.lirecord.note.data.local.datastore.ToolIconStore
 import com.lirecord.note.data.local.datastore.SearchHistoryStore
@@ -19,10 +20,12 @@ import com.lirecord.note.data.repository.OfflineKeywordRepository
 import com.lirecord.note.domain.repository.KeywordRepository
 import com.lirecord.note.data.repository.OfflineAlbumRepository
 import com.lirecord.note.data.repository.OfflineCategoryRepository
+import com.lirecord.note.data.repository.OfflinePromptRepository
 import com.lirecord.note.data.repository.OfflineRecordRepository
 import com.lirecord.note.data.repository.OfflineSkillRepository
 import com.lirecord.note.domain.repository.AlbumRepository
 import com.lirecord.note.domain.repository.CategoryRepository
+import com.lirecord.note.domain.repository.PromptRepository
 import com.lirecord.note.domain.repository.RecordRepository
 import com.lirecord.note.domain.repository.SkillRepository
 import okhttp3.OkHttpClient
@@ -77,6 +80,10 @@ class AppContainer(context: Context) {
     val keywordRepository: KeywordRepository = OfflineKeywordRepository(appContext, database)
     val keywordCategoryStore = KeywordCategoryStore(appContext)
     val keywordAnalyzer = KeywordAnalyzer(aiClient)
+
+    /** 提示词库：整段提示词存取、独立子类目录与专属备份（与关键词库互不共用）。 */
+    val promptRepository: PromptRepository = OfflinePromptRepository(appContext, database)
+    val promptCategoryStore = PromptCategoryStore(appContext)
 
     /** Skills：提示词收录、来源地址、专属备份与示例补种标记。 */
     private val skillsSeedStore = SkillsSeedStore(appContext)

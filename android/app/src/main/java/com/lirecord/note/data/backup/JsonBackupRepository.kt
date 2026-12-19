@@ -10,8 +10,13 @@ import com.lirecord.note.domain.repository.BackupExporter
 import com.lirecord.note.data.local.entity.AlbumEntity
 import com.lirecord.note.data.local.entity.CategoryEntity
 import com.lirecord.note.data.local.entity.CreationRecordEntity
+import com.lirecord.note.data.local.entity.PromptEntity
 import com.lirecord.note.data.local.entity.SkillEntity
 import com.lirecord.note.domain.model.ImageRef
+import com.lirecord.note.domain.model.KeywordKind
+import com.lirecord.note.domain.model.PROMPT_TITLE_MAX
+import com.lirecord.note.domain.model.PromptInput
+import com.lirecord.note.domain.model.PromptValidator
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.domain.model.SkillInput
 import com.lirecord.note.domain.model.SkillValidator
@@ -109,6 +114,8 @@ class JsonBackupRepository(
 
         // 用户按筛选/单项导出时只带相关记录，Skills 是全库概念，只在整库备份里出现
         val skills = if (scope == BackupScope.All) database.skillDao().getAllForBackup() else emptyList()
+        // 提示词库同理：只在整库备份里出现，子集导出不带
+        val prompts = if (scope == BackupScope.All) database.promptDao().getAllForBackup() else emptyList()
 
         return BackupBundle(
             formatVersion = BackupBundle.CURRENT_FORMAT_VERSION,
@@ -144,6 +151,15 @@ class JsonBackupRepository(
                     favorite = skill.favorite != 0,
                     pinnedAt = skill.pinnedAt,
                     createdAt = skill.createdAt,
+                )
+            },
+            prompts = prompts.map { prompt ->
+                BackupPrompt(
+                    title = prompt.title,
+                    kind = prompt.kind,
+                    category = prompt.category,
+                    prompt = prompt.prompt,
+                    createdAt = prompt.createdAt,
                 )
             },
         )
@@ -208,6 +224,8 @@ class JsonBackupRepository(
         var skipped = 0
         var addedSkills = 0
         var skippedSkills = 0
+        var addedPrompts = 0
+        var skippedPrompts = 0
 
         database.withTransaction {
             val categoryIds = HashMap<Long, Long>()
@@ -311,6 +329,45 @@ class JsonBackupRepository(
                 )
                 addedSkills++
             }
+
+            // 提示词按 (kind, category, prompt) 去重，只增不改；
+            // 大类 / 子类无效或提示词为空的条目计入失败，不阻断其余提示词导入。
+            val promptDao = database.promptDao()
+            val seenPrompts = HashSet<String>()
+            bundle.prompts.forEach { item ->
+                val kind = KeywordKind.entries.firstOrNull { it.stored == item.kind }
+                val category = item.category.trim()
+                val title = item.title.trim().take(PROMPT_TITLE_MAX)
+                val prompt = item.prompt.trim()
+                if (kind == null || category.isEmpty() ||
+                    PromptValidator.validate(
+                        PromptInput(title = title, kind = kind, categoryCode = category, prompt = prompt),
+                    ).hasError
+                ) {
+                    failed++
+                    return@forEach
+                }
+                // 文件内重复与库内重复都跳过，避免同一份备份反复导入出现两遍
+                val key = "${kind.stored}\u0000$category\u0000$prompt"
+                if (!seenPrompts.add(key) ||
+                    promptDao.countDuplicate(kind.stored, category, prompt, -1L) > 0
+                ) {
+                    skippedPrompts++
+                    return@forEach
+                }
+                val createdAt = item.createdAt?.takeIf { it > 0 } ?: System.currentTimeMillis()
+                promptDao.insert(
+                    PromptEntity(
+                        kind = kind.stored,
+                        category = category,
+                        title = title,
+                        prompt = prompt,
+                        createdAt = createdAt,
+                        updatedAt = createdAt,
+                    ),
+                )
+                addedPrompts++
+            }
         }
 
         return ImportSummary(
@@ -319,6 +376,8 @@ class JsonBackupRepository(
             failedRecords = failed,
             addedSkills = addedSkills,
             skippedSkills = skippedSkills,
+            addedPrompts = addedPrompts,
+            skippedPrompts = skippedPrompts,
         )
     }
 

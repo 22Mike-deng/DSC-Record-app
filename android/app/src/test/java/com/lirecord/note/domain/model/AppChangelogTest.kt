@@ -24,6 +24,18 @@ class AppChangelogTest {
         }
     }
 
+    @Test
+    fun `最新一条是 1_2_2 且日期与内容对得上`() {
+        val latest = AppChangelog.entries.first()
+
+        assertEquals("最新版本应排在最前", "1.2.2", latest.version)
+        assertEquals("1.2.2 的发版日期", "2026-12-19", latest.date)
+        assertTrue(
+            "1.2.2 的变更说明应提到提示词库",
+            latest.highlights.any { it.contains("提示词") },
+        )
+    }
+
     /** 逐段比较版本号，缺失段按 0 处理（1.0 与 1.0.0 等价）。 */
     private fun compareVersion(left: String, right: String): Int {
         val a = left.split('.').map { it.toIntOrNull() ?: 0 }

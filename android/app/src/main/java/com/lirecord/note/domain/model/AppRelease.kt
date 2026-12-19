@@ -20,6 +20,16 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.2.2",
+            date = "2026-12-19",
+            highlights = listOf(
+                "词云库顶部可切「关键词 / 提示词」，提示词库与关键词库状态各自独立",
+                "提示词库整段收录完整提示词，自带分类与独立子类目录，支持自定义子类、搜索、复制、多选删除与专属备份",
+                "提示词卡片用 160dp 等宽代码块显示，可展开全文核对后再复制",
+                "设置页全量备份升级到 v3，带上提示词库，旧版备份仍可正常导入",
+            ),
+        ),
+        AppRelease(
             version = "1.2.1",
             date = "2026-12-14",
             highlights = listOf(

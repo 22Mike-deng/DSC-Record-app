@@ -17,18 +17,34 @@ import org.junit.Test
  * 列名 / NOT NULL / DEFAULT / 索引列顺序的笔误都会让升级用户直接崩溃
  * （`Migration didn't properly handle: skills`），而纯 JVM 单测跑不到真实的 SQLite，
  * 所以在文本层面对齐两条事实来源：`app/schemas/.../6.json` 与 `LiRecordDatabase.kt`。
+ *
+ * 1.2.2 起数据库来到 **v7**（新增 prompts 表）：本类仍只守 v5 → v6 这一段 ——
+ * 6.json 是 KSP 生成后入库的定稿，属于历史事实，不该为了迁就新版本被改动；
+ * v6 → v7 的守卫单独放在 [PromptSchemaMigrationTest]。
  */
 class SkillSchemaMigrationTest {
 
     @Test
-    fun `数据库版本为 6 且导出 schema`() {
-        val root = schemaRoot().jsonObject["database"]!!.jsonObject
-        assertEquals("6", root["version"]!!.jsonPrimitive.content)
+    fun `数据库版本为 7 且导出 schema`() {
+        val root = schemaRoot("7.json").jsonObject["database"]!!.jsonObject
+        assertEquals("7", root["version"]!!.jsonPrimitive.content)
 
         val source = databaseSource().readText()
         assertTrue(
-            "LiRecordDatabase 未声明 version = 6",
-            Regex("""version\s*=\s*6\b""").containsMatchIn(source),
+            "LiRecordDatabase 未声明 version = 7",
+            Regex("""version\s*=\s*7\b""").containsMatchIn(source),
+        )
+    }
+
+    @Test
+    fun `6 json 保持 v6 原样不被改动`() {
+        // 6.json 是老用户升级链路的定稿：为迁就新版本去改它，等于掩盖真实的迁移缺陷
+        val root = schemaRoot("6.json").jsonObject["database"]!!.jsonObject
+        assertEquals("6", root["version"]!!.jsonPrimitive.content)
+        assertEquals(
+            "v6 应有 6 张表（albums / analysis_jobs / categories / creation_records / keywords / skills）",
+            setOf("albums", "analysis_jobs", "categories", "creation_records", "keywords", "skills"),
+            entitiesOf("6.json").keys,
         )
     }
 
@@ -96,8 +112,6 @@ class SkillSchemaMigrationTest {
                 "找不到 app 模块目录，当前工作目录：${File(".").absolutePath}",
             )
     }
-
-    private fun schemaRoot(): JsonObject = schemaRoot("6.json")
 
     private fun schemaRoot(fileName: String): JsonObject {
         val file = File(

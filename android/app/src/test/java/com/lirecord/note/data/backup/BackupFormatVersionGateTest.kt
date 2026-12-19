@@ -51,4 +51,24 @@ class BackupFormatVersionGateTest {
         val bundle = BackupBundle(formatVersion = 1, exportedAt = "2026-12-05T10:00:00Z")
         assertTrue(bundle.skills.isEmpty())
     }
+
+    @Test
+    fun `prompts 段在备份模型里有缺省值`() {
+        // 同理：v1 / v2 文件都没有 prompts 段，改成必填等于让全部历史备份解析失败
+        val bundle = BackupBundle(formatVersion = 2, exportedAt = "2026-12-14T10:00:00Z")
+        assertTrue(bundle.prompts.isEmpty())
+    }
+
+    @Test
+    fun `旧格式版本 v1 与 v2 都仍在闸门内`() {
+        // 版本闸门是「大于当前才拒」，所以 v1 / v2 必须仍然可导
+        assertTrue(
+            "v1 旧备份被闸门挡住了",
+            1 <= BackupBundle.CURRENT_FORMAT_VERSION,
+        )
+        assertTrue(
+            "v2 旧备份被闸门挡住了",
+            2 <= BackupBundle.CURRENT_FORMAT_VERSION,
+        )
+    }
 }
