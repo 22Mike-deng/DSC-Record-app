@@ -11,6 +11,7 @@ import com.lirecord.note.data.keyword.AnalysisJobStatus
 import com.lirecord.note.data.keyword.KeywordImportParser
 import com.lirecord.note.data.local.datastore.KeywordCategoryStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
+import com.lirecord.note.domain.model.CategoryPins
 import com.lirecord.note.domain.model.Keyword
 import com.lirecord.note.domain.model.KeywordCatalog
 import com.lirecord.note.domain.model.KeywordCategory
@@ -23,6 +24,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,8 +33,10 @@ data class WordCloudUiState(
     val kind: KeywordKind = KeywordKind.IMAGE,
     val categoryCode: String = KeywordCatalog.image.first().code,
     val categories: List<KeywordCategory> = KeywordCatalog.image,
+    /** 当前大类被置顶的子类 code（最新置顶在前），仅用于展示排序与图钉标记。 */
+    val pinnedCodes: List<String> = emptyList(),
     val keywords: List<Keyword> = emptyList(),
-    /** 当前大类的全部关键词，搜索时用。 */
+    /** 当前大类的全部关键词，搜索与「全部」子类时用。 */
     val allKeywords: List<Keyword> = emptyList(),
     val query: String = "",
     val loaded: Boolean = false,
@@ -41,9 +45,15 @@ data class WordCloudUiState(
     /** AI 分析允许归类的大类；默认只选当前大类。 */
     val aiKinds: Set<KeywordKind> = setOf(KeywordKind.IMAGE),
 ) {
+    /** 当前是否选中了虚拟子类「全部」。 */
+    val isAllSelected: Boolean get() = CategoryPins.isAll(categoryCode)
+
     val categoryLabel: String
-        get() = categories.firstOrNull { it.code == categoryCode }?.label
-            ?: KeywordCatalog.labelOf(kind, categoryCode)
+        get() = when {
+            isAllSelected -> CategoryPins.ALL_LABEL
+            else -> categories.firstOrNull { it.code == categoryCode }?.label
+                ?: KeywordCatalog.labelOf(kind, categoryCode)
+        }
 
     val isAutoKind: Boolean get() = aiKinds.size > 1
 
@@ -51,10 +61,17 @@ data class WordCloudUiState(
     val isSearching: Boolean get() = query.isNotBlank()
 
     /**
-     * 实际展示的关键词：不搜索时是当前子类，搜索时跨子类模糊匹配整个大类。
+     * 实际展示的关键词：
+     * - 搜索时跨子类模糊匹配整个大类；
+     * - 选中「全部」时直接展示当前大类的全部关键词；
+     * - 其他情况只看当前子类。
      */
     val visibleKeywords: List<Keyword>
-        get() = if (isSearching) KeywordFilter.filter(allKeywords, query) else keywords
+        get() = when {
+            isSearching -> KeywordFilter.filter(allKeywords, query)
+            isAllSelected -> allKeywords
+            else -> keywords
+        }
 
     fun isCustom(code: String): Boolean = code.startsWith("CUSTOM_")
 }
@@ -79,14 +96,26 @@ class WordCloudViewModel(
     private var observeKindJob: Job? = null
     private var analysisJob: Job? = null
     private var customCategories: Map<KeywordKind, List<KeywordCategory>> = emptyMap()
+    private var pinnedCategories: Map<KeywordKind, List<String>> = emptyMap()
 
     init {
         viewModelScope.launch {
-            categoryStore.observe().collect { custom ->
+            // 自定义子类与置顶列表来自同一个 DataStore 的两个 key，合并订阅避免两路刷新打架
+            combine(categoryStore.observe(), categoryStore.observePinned()) { custom, pinned ->
+                custom to pinned
+            }.collect { (custom, pinned) ->
                 customCategories = custom
+                pinnedCategories = pinned
                 val kind = _uiState.value.kind
                 _uiState.update {
-                    it.copy(categories = KeywordCatalog.merge(kind, custom[kind].orEmpty()))
+                    it.copy(
+                        categories = KeywordCatalog.merge(
+                            kind,
+                            custom[kind].orEmpty(),
+                            pinned[kind].orEmpty(),
+                        ),
+                        pinnedCodes = pinned[kind].orEmpty(),
+                    )
                 }
             }
         }
@@ -95,11 +124,13 @@ class WordCloudViewModel(
 
     fun selectKind(kind: KeywordKind) {
         if (kind == _uiState.value.kind) return
-        val categories = KeywordCatalog.merge(kind, customCategories[kind].orEmpty())
+        val pinned = pinnedCategories[kind].orEmpty()
+        val categories = KeywordCatalog.merge(kind, customCategories[kind].orEmpty(), pinned)
         _uiState.update {
             it.copy(
                 kind = kind,
                 categories = categories,
+                pinnedCodes = pinned,
                 categoryCode = categories.first().code,
                 keywords = emptyList(),
                 allKeywords = emptyList(),
@@ -113,24 +144,37 @@ class WordCloudViewModel(
 
     fun selectCategory(code: String) {
         if (code == _uiState.value.categoryCode) return
+        // 「全部」是虚拟子类：不查数据库，列表由 allKeywords 驱动；loaded 等全量流首帧再置真
         _uiState.update { it.copy(categoryCode = code, keywords = emptyList(), loaded = false) }
         rebind()
     }
 
     private fun rebind() {
         observeJob?.cancel()
-        val kind = _uiState.value.kind
-        val code = _uiState.value.categoryCode
-        observeJob = viewModelScope.launch {
-            repository.observe(kind, code).collect { list ->
-                _uiState.update { it.copy(keywords = list, loaded = true) }
+        val state = _uiState.value
+        val kind = state.kind
+        val code = state.categoryCode
+        observeJob = if (CategoryPins.isAll(code)) {
+            // 「全部」下不存在具体子类查询，只订阅下面那条全量流
+            null
+        } else {
+            viewModelScope.launch {
+                repository.observe(kind, code).collect { list ->
+                    _uiState.update { it.copy(keywords = list, loaded = true) }
+                }
             }
         }
-        // 同大类的全量关键词：搜索要跨子类，所以单独订阅一份
+        // 同大类的全量关键词：搜索与「全部」子类都要用，所以单独订阅一份
         observeKindJob?.cancel()
         observeKindJob = viewModelScope.launch {
             repository.observeKind(kind).collect { list ->
-                _uiState.update { it.copy(allKeywords = list) }
+                _uiState.update { current ->
+                    current.copy(
+                        allKeywords = list,
+                        // 只有「全部」视角靠这条流结束加载；具体子类仍由自己的查询置 loaded
+                        loaded = current.loaded || current.isAllSelected,
+                    )
+                }
             }
         }
     }
@@ -149,13 +193,18 @@ class WordCloudViewModel(
     }
 
     fun addKeyword(raw: String) {
+        val state = _uiState.value
+        if (state.isAllSelected) {
+            _messages.trySend("「全部」下不能添加关键词，请先选择一个子类")
+            return
+        }
         val text = KeywordImportParser.clean(raw)
         if (text.isEmpty()) {
             _messages.trySend("请输入关键词")
             return
         }
         viewModelScope.launch {
-            val added = repository.add(_uiState.value.kind, _uiState.value.categoryCode, text)
+            val added = repository.add(state.kind, state.categoryCode, text)
             _messages.trySend(if (added) "已添加「$text」" else "「$text」已经存在")
         }
     }
@@ -170,9 +219,26 @@ class WordCloudViewModel(
 
     fun clearCategory() {
         val state = _uiState.value
+        if (state.isAllSelected) {
+            _messages.trySend("「全部」下不能清空，请先选择一个子类")
+            return
+        }
         viewModelScope.launch {
             val removed = repository.clearCategory(state.kind, state.categoryCode)
             _messages.trySend("已清空「${state.categoryLabel}」的 $removed 个关键词")
+        }
+    }
+
+    /** 置顶 / 取消置顶子类；置顶后的子类排在最前并带图钉，只影响当前大类的排序，不改变选中项。 */
+    fun toggleCategoryPinned(code: String) {
+        val state = _uiState.value
+        if (CategoryPins.isAll(code)) return
+        val label = state.categories.firstOrNull { it.code == code }?.label ?: return
+        viewModelScope.launch {
+            val pinned = categoryStore.togglePinned(state.kind, code)
+            _messages.trySend(
+                if (pinned) "已置顶子类「$label」" else "已取消置顶子类「$label」",
+            )
         }
     }
 
@@ -195,15 +261,23 @@ class WordCloudViewModel(
     /** 删除自定义子类；有关键词时拒绝，避免出现孤儿数据。 */
     fun removeCategory(code: String) {
         val state = _uiState.value
+        val label = state.categories.firstOrNull { it.code == code }?.label.orEmpty()
+        // 只有删的是「当前选中」子类时才需要挪走浏览位置：
+        // 删别的子类（或当前在「全部」）时，正在看的内容应原样保留，不能被拉回第一个内置子类
+        val wasSelected = state.categoryCode == code
         viewModelScope.launch {
             val count = repository.existingTexts(state.kind, code).size
             if (count > 0) {
-                _messages.trySend("「${state.categoryLabel}」下还有 $count 个关键词，先清空再删除")
+                _messages.trySend("「$label」下还有 $count 个关键词，先清空再删除")
                 return@launch
             }
             categoryStore.remove(state.kind, code)
             _messages.trySend("已删除子类")
-            // 分类列表由 categoryStore 的 flow 驱动，这里只把当前选中项退回第一项
+            if (!wasSelected) {
+                // 分类列表与置顶由 categoryStore 的 flow 自动刷新，当前选中与列表保持不动
+                return@launch
+            }
+            // 当前子类已被删掉：退回内置第一个子类并重新订阅该子类的关键词
             _uiState.update {
                 it.copy(
                     categoryCode = KeywordCatalog.categories(state.kind).first().code,
@@ -217,6 +291,10 @@ class WordCloudViewModel(
     // ---- 导入 ----
 
     fun importBulk(raw: String) {
+        if (_uiState.value.isAllSelected) {
+            _messages.trySend("「全部」下不能批量导入，请先选择一个子类")
+            return
+        }
         val parsed = KeywordImportParser.parse(raw)
         if (parsed.isEmpty()) {
             _messages.trySend("没有识别到关键词")

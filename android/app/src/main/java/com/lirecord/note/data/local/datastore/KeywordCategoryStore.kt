@@ -6,12 +6,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lirecord.note.domain.model.CategoryPins
 import com.lirecord.note.domain.model.KeywordCategory
 import com.lirecord.note.domain.model.KeywordKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 private val Context.keywordCategoryDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -31,6 +33,29 @@ class KeywordCategoryStore(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val serializer = ListSerializer(CustomCategory.serializer())
+    private val pinnedSerializer = ListSerializer(String.serializer())
+
+    /** 各用户置顶的子类 code（最新置顶在前），仅存 code，排序时再对照当前子类列表。 */
+    fun observePinned(): Flow<Map<KeywordKind, List<String>>> =
+        context.keywordCategoryDataStore.data.map { preferences ->
+            KeywordKind.entries.associateWith { kind -> decodePinned(preferences[PinnedKey(kind)]) }
+        }
+
+    /**
+     * 置顶 / 取消置顶子类，返回操作后是否置顶。
+     *
+     * 置顶只记录 code，不复制子类本身：以后删除该子类时会被一并清掉，不会出现幽灵项。
+     */
+    suspend fun togglePinned(kind: KeywordKind, code: String): Boolean {
+        var pinnedNow = false
+        context.keywordCategoryDataStore.edit { preferences ->
+            val current = decodePinned(preferences[PinnedKey(kind)])
+            val next = CategoryPins.toggle(current, code)
+            pinnedNow = code in next
+            preferences[PinnedKey(kind)] = json.encodeToString(pinnedSerializer, next)
+        }
+        return pinnedNow
+    }
 
     fun observe(): Flow<Map<KeywordKind, List<KeywordCategory>>> =
         context.keywordCategoryDataStore.data.map { preferences ->
@@ -61,6 +86,12 @@ class KeywordCategoryStore(private val context: Context) {
                 serializer,
                 current.filterNot { it.code == code },
             )
+            // 子类都删了还留着置顶记录会指向不存在的 code，一起清掉
+            val pinned = decodePinned(preferences[PinnedKey(kind)])
+            preferences[PinnedKey(kind)] = json.encodeToString(
+                pinnedSerializer,
+                CategoryPins.without(pinned, code),
+            )
         }
     }
 
@@ -69,5 +100,11 @@ class KeywordCategoryStore(private val context: Context) {
         return runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
     }
 
+    private fun decodePinned(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString(pinnedSerializer, raw) }.getOrDefault(emptyList())
+    }
+
     private fun Key(kind: KeywordKind) = stringPreferencesKey("categories_${kind.stored}")
+    private fun PinnedKey(kind: KeywordKind) = stringPreferencesKey("pinned_${kind.stored}")
 }

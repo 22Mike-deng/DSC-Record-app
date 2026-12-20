@@ -25,14 +25,14 @@ class AppChangelogTest {
     }
 
     @Test
-    fun `最新一条是 1_2_2 且日期与内容对得上`() {
+    fun `最新一条是 1_2_3 且日期与内容对得上`() {
         val latest = AppChangelog.entries.first()
 
-        assertEquals("最新版本应排在最前", "1.2.2", latest.version)
-        assertEquals("1.2.2 的发版日期", "2026-12-19", latest.date)
+        assertEquals("最新版本应排在最前", "1.2.3", latest.version)
+        assertEquals("1.2.3 的发版日期", "2026-12-20", latest.date)
         assertTrue(
-            "1.2.2 的变更说明应提到提示词库",
-            latest.highlights.any { it.contains("提示词") },
+            "1.2.3 的变更说明应提到子类置顶或全部",
+            latest.highlights.any { it.contains("置顶") || it.contains("全部") },
         )
     }
 

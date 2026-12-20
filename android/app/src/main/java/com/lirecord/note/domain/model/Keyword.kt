@@ -62,14 +62,21 @@ object KeywordCatalog {
         KeywordCategory("OTHER", "其他"),
     )
 
-    /** 内置子类 + 用户自定义子类（自定义排在「其他」之前）。 */
-    fun merge(kind: KeywordKind, custom: List<KeywordCategory>): List<KeywordCategory> {
+    /** 内置子类 + 用户自定义子类（自定义排在「其他」之前），最后把置顶子类按置顶顺序提到最前。 */
+    fun merge(
+        kind: KeywordKind,
+        custom: List<KeywordCategory>,
+        pinned: List<String> = emptyList(),
+    ): List<KeywordCategory> {
         val builtin = categories(kind)
-        if (custom.isEmpty()) return builtin
-        val otherIndex = builtin.indexOfFirst { it.code == "OTHER" }
-        val withoutOther = builtin.filterNot { it.code == "OTHER" }
-        val other = builtin.filter { it.code == "OTHER" }
-        return withoutOther + custom.filter { c -> builtin.none { it.code == c.code } } + other
+        val merged = if (custom.isEmpty()) {
+            builtin
+        } else {
+            val withoutOther = builtin.filterNot { it.code == "OTHER" }
+            val other = builtin.filter { it.code == "OTHER" }
+            withoutOther + custom.filter { c -> builtin.none { it.code == c.code } } + other
+        }
+        return CategoryPins.order(merged, { it.code }, pinned)
     }
 
     fun categories(kind: KeywordKind): List<KeywordCategory> = when (kind) {
@@ -78,8 +85,10 @@ object KeywordCatalog {
         KeywordKind.COMBO -> combo
     }
 
-    fun labelOf(kind: KeywordKind, code: String): String =
-        categories(kind).firstOrNull { it.code == code }?.label ?: code
+    fun labelOf(kind: KeywordKind, code: String): String = when {
+        CategoryPins.isAll(code) -> CategoryPins.ALL_LABEL
+        else -> categories(kind).firstOrNull { it.code == code }?.label ?: code
+    }
 
     /** AI 分析返回的是中文标签，这里映射回编码；无法识别时归到「其他」。 */
     fun codeOfLabel(kind: KeywordKind, label: String): String {

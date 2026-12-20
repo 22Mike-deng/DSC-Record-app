@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lirecord.note.domain.model.CategoryPins
 import com.lirecord.note.domain.model.KeywordKind
 import com.lirecord.note.domain.model.PromptCatalog
 import com.lirecord.note.domain.model.PromptCategory
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -39,6 +41,29 @@ class PromptCategoryStore(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val serializer = ListSerializer(CustomPromptCategory.serializer())
+    private val pinnedSerializer = ListSerializer(String.serializer())
+
+    /** 提示词子类的置顶列表（最新置顶在前）；与关键词库的置顶互不影响。 */
+    fun observePinned(): Flow<Map<KeywordKind, List<String>>> =
+        context.promptCategoryDataStore.data.map { preferences ->
+            KeywordKind.entries.associateWith { kind -> decodePinned(preferences[PinnedKey(kind)]) }
+        }
+
+    /**
+     * 置顶 / 取消置顶子类，返回操作后是否置顶。
+     *
+     * 内置子类（PromptCatalog）与自定义子类都可置顶；只记录 code，删除自定义子类时一并清理。
+     */
+    suspend fun togglePinned(kind: KeywordKind, code: String): Boolean {
+        var pinnedNow = false
+        context.promptCategoryDataStore.edit { preferences ->
+            val current = decodePinned(preferences[PinnedKey(kind)])
+            val next = CategoryPins.toggle(current, code)
+            pinnedNow = code in next
+            preferences[PinnedKey(kind)] = json.encodeToString(pinnedSerializer, next)
+        }
+        return pinnedNow
+    }
 
     fun observe(): Flow<Map<KeywordKind, List<PromptCategory>>> =
         context.promptCategoryDataStore.data.map { preferences ->
@@ -75,6 +100,12 @@ class PromptCategoryStore(private val context: Context) {
                 serializer,
                 current.filterNot { it.code == code },
             )
+            // 子类都删了还留着置顶记录会指向不存在的 code，一起清掉
+            val pinned = decodePinned(preferences[PinnedKey(kind)])
+            preferences[PinnedKey(kind)] = json.encodeToString(
+                pinnedSerializer,
+                CategoryPins.without(pinned, code),
+            )
         }
     }
 
@@ -88,5 +119,11 @@ class PromptCategoryStore(private val context: Context) {
         return runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
     }
 
+    private fun decodePinned(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString(pinnedSerializer, raw) }.getOrDefault(emptyList())
+    }
+
     private fun Key(kind: KeywordKind) = stringPreferencesKey("categories_${kind.stored}")
+    private fun PinnedKey(kind: KeywordKind) = stringPreferencesKey("pinned_${kind.stored}")
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.lirecord.note.data.local.datastore.PromptCategoryStore
+import com.lirecord.note.domain.model.CategoryPins
 import com.lirecord.note.domain.model.KeywordKind
 import com.lirecord.note.domain.model.Prompt
 import com.lirecord.note.domain.model.PromptCatalog
@@ -20,6 +21,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,26 +30,41 @@ data class PromptLibraryUiState(
     val kind: KeywordKind = KeywordKind.IMAGE,
     val categoryCode: String = PromptCatalog.image.first().code,
     val categories: List<PromptCategory> = PromptCatalog.image,
+    /** 当前大类被置顶的子类 code（最新置顶在前），仅用于展示排序与图钉标记。 */
+    val pinnedCodes: List<String> = emptyList(),
     /** 当前子类的提示词。 */
     val prompts: List<Prompt> = emptyList(),
-    /** 当前大类的全部提示词，搜索时用。 */
+    /** 当前大类的全部提示词，搜索与「全部」子类时用。 */
     val allPrompts: List<Prompt> = emptyList(),
     val query: String = "",
     val loaded: Boolean = false,
 ) {
+    /** 当前是否选中了虚拟子类「全部」。 */
+    val isAllSelected: Boolean get() = CategoryPins.isAll(categoryCode)
+
     val categoryLabel: String
-        get() = categories.firstOrNull { it.code == categoryCode }?.label
-            ?: PromptCatalog.labelOf(kind, categoryCode)
+        get() = when {
+            isAllSelected -> CategoryPins.ALL_LABEL
+            else -> categories.firstOrNull { it.code == categoryCode }?.label
+                ?: PromptCatalog.labelOf(kind, categoryCode)
+        }
 
     /** 是否处于搜索状态（有输入）。 */
     val isSearching: Boolean get() = query.isNotBlank()
 
     /**
-     * 实际展示的提示词：不搜索时是当前子类，搜索时跨当前大类的所有子类过滤。
+     * 实际展示的提示词：
+     * - 搜索时跨当前大类的所有子类过滤；
+     * - 选中「全部」时直接展示当前大类全部提示词；
+     * - 其他情况只看当前子类。
      * 过滤全部在 [PromptFilter] 完成，避免 SQL LIKE 只折叠 ASCII 大小写的差异。
      */
     val visiblePrompts: List<Prompt>
-        get() = if (isSearching) PromptFilter.filter(allPrompts, query) else prompts
+        get() = when {
+            isSearching -> PromptFilter.filter(allPrompts, query)
+            isAllSelected -> allPrompts
+            else -> prompts
+        }
 
     fun isCustom(code: String): Boolean = code.startsWith(PromptCatalog.CUSTOM_PREFIX)
 }
@@ -72,14 +89,26 @@ class PromptLibraryViewModel(
     private var observeJob: Job? = null
     private var observeKindJob: Job? = null
     private var customCategories: Map<KeywordKind, List<PromptCategory>> = emptyMap()
+    private var pinnedCategories: Map<KeywordKind, List<String>> = emptyMap()
 
     init {
         viewModelScope.launch {
-            categoryStore.observe().collect { custom ->
+            // 自定义子类与置顶列表同源，合并订阅避免两路刷新互相覆盖
+            combine(categoryStore.observe(), categoryStore.observePinned()) { custom, pinned ->
+                custom to pinned
+            }.collect { (custom, pinned) ->
                 customCategories = custom
+                pinnedCategories = pinned
                 val kind = _uiState.value.kind
                 _uiState.update {
-                    it.copy(categories = PromptCatalog.merge(kind, custom[kind].orEmpty()))
+                    it.copy(
+                        categories = PromptCatalog.merge(
+                            kind,
+                            custom[kind].orEmpty(),
+                            pinned[kind].orEmpty(),
+                        ),
+                        pinnedCodes = pinned[kind].orEmpty(),
+                    )
                 }
             }
         }
@@ -88,11 +117,13 @@ class PromptLibraryViewModel(
 
     fun selectKind(kind: KeywordKind) {
         if (kind == _uiState.value.kind) return
-        val categories = PromptCatalog.merge(kind, customCategories[kind].orEmpty())
+        val pinned = pinnedCategories[kind].orEmpty()
+        val categories = PromptCatalog.merge(kind, customCategories[kind].orEmpty(), pinned)
         _uiState.update {
             it.copy(
                 kind = kind,
                 categories = categories,
+                pinnedCodes = pinned,
                 categoryCode = categories.first().code,
                 prompts = emptyList(),
                 allPrompts = emptyList(),
@@ -105,24 +136,36 @@ class PromptLibraryViewModel(
 
     fun selectCategory(code: String) {
         if (code == _uiState.value.categoryCode) return
+        // 「全部」是虚拟子类：不查数据库，列表由 allPrompts 驱动
         _uiState.update { it.copy(categoryCode = code, prompts = emptyList(), loaded = false) }
         rebind()
     }
 
     private fun rebind() {
         observeJob?.cancel()
-        val kind = _uiState.value.kind
-        val code = _uiState.value.categoryCode
-        observeJob = viewModelScope.launch {
-            repository.observe(kind, code).collect { list ->
-                _uiState.update { it.copy(prompts = list, loaded = true) }
+        val state = _uiState.value
+        val kind = state.kind
+        val code = state.categoryCode
+        observeJob = if (CategoryPins.isAll(code)) {
+            // 「全部」下不存在具体子类查询，只订阅下面那条全量流
+            null
+        } else {
+            viewModelScope.launch {
+                repository.observe(kind, code).collect { list ->
+                    _uiState.update { it.copy(prompts = list, loaded = true) }
+                }
             }
         }
-        // 同大类的全量提示词：搜索要跨子类，所以单独订阅一份
+        // 同大类的全量提示词：搜索与「全部」子类都要用，所以单独订阅一份
         observeKindJob?.cancel()
         observeKindJob = viewModelScope.launch {
             repository.observeKind(kind).collect { list ->
-                _uiState.update { it.copy(allPrompts = list) }
+                _uiState.update { current ->
+                    current.copy(
+                        allPrompts = list,
+                        loaded = current.loaded || current.isAllSelected,
+                    )
+                }
             }
         }
     }
@@ -140,6 +183,11 @@ class PromptLibraryViewModel(
      * 错误文案（如「该子类下已存在相同提示词」）：弹窗被遮住时 toast 看不清，原因必须留在弹窗里。
      */
     fun save(promptId: Long?, input: PromptInput, onResult: (String?) -> Unit) {
+        if (promptId == null && _uiState.value.isAllSelected) {
+            // 新增必须落在某个具体子类；编辑沿用条目自己的分类，不受「全部」影响
+            onResult("「全部」下不能新增提示词，请先选择一个子类")
+            return
+        }
         viewModelScope.launch {
             val result = if (promptId == null) {
                 repository.add(input)
@@ -179,9 +227,26 @@ class PromptLibraryViewModel(
 
     fun clearCategory() {
         val state = _uiState.value
+        if (state.isAllSelected) {
+            _messages.trySend("「全部」下不能清空，请先选择一个子类")
+            return
+        }
         viewModelScope.launch {
             val removed = repository.clearCategory(state.kind, state.categoryCode)
             _messages.send("已清空「${state.categoryLabel}」的 $removed 条提示词")
+        }
+    }
+
+    /** 置顶 / 取消置顶子类；只改变排序与图钉标记，不改变当前选中的子类。 */
+    fun toggleCategoryPinned(code: String) {
+        val state = _uiState.value
+        if (CategoryPins.isAll(code)) return
+        val label = state.categories.firstOrNull { it.code == code }?.label ?: return
+        viewModelScope.launch {
+            val pinned = categoryStore.togglePinned(state.kind, code)
+            _messages.trySend(
+                if (pinned) "已置顶子类「$label」" else "已取消置顶子类「$label」",
+            )
         }
     }
 

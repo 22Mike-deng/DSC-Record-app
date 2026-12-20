@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,8 +67,10 @@ import com.lirecord.note.data.keyword.AnalysisJob
 import com.lirecord.note.data.keyword.AnalysisJobStatus
 import com.lirecord.note.data.keyword.AnalyzedGroup
 import com.lirecord.note.data.keyword.KeywordImportParser
+import com.lirecord.note.domain.model.CategoryPins
 import com.lirecord.note.domain.model.Keyword
 import com.lirecord.note.domain.model.KeywordKind
+import com.lirecord.note.ui.components.ActionSheet
 import com.lirecord.note.ui.components.BallAction
 import com.lirecord.note.ui.components.BallScrim
 import com.lirecord.note.ui.components.ConfirmDialog
@@ -80,6 +83,7 @@ import com.lirecord.note.ui.components.PlaceholderState
 import com.lirecord.note.ui.components.PrimaryButton
 import com.lirecord.note.ui.components.SearchField
 import com.lirecord.note.ui.components.SegmentedTabRow
+import com.lirecord.note.ui.components.SheetAction
 import com.lirecord.note.ui.theme.LocalLiColors
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
@@ -152,6 +156,8 @@ private fun KeywordLibraryScreen(
     val detailJob = detailJobId?.let { id -> jobs.firstOrNull { it.id == id } }
     var showAddCategory by remember { mutableStateOf(false) }
     var removeCategoryCode by remember { mutableStateOf<String?>(null) }
+    // 长按子类 chip 弹出的操作表：置顶 / 取消置顶，自定义子类额外提供删除
+    var categoryMenuCode by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     // 多选删除：长按进入选择，再点选其他项，最后统一确认删除
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -160,6 +166,8 @@ private fun KeywordLibraryScreen(
 
     val visibleKeywords = state.visibleKeywords
     val selectionMode = selectedIds.isNotEmpty()
+    // 「全部」显示整个大类的条数，具体子类显示该子类条数
+    val shownCount = if (state.isAllSelected) state.allKeywords.size else state.keywords.size
 
     // 换大类 / 换子类 / 改搜索词时清空选择，避免误删看不见的词
     LaunchedEffect(state.kind, state.categoryCode, state.query) {
@@ -193,7 +201,7 @@ private fun KeywordLibraryScreen(
                 subtitle = if (state.isSearching) {
                     "搜索到 ${visibleKeywords.size} 个 · ${state.kind.label}"
                 } else {
-                    "${state.kind.label} · ${state.categoryLabel} · ${state.keywords.size} 个关键词"
+                    "${state.kind.label} · ${state.categoryLabel} · $shownCount 个关键词"
                 },
                 onBack = onBack,
                 actions = {
@@ -221,7 +229,14 @@ private fun KeywordLibraryScreen(
                             DropdownMenuItem(
                                 text = { Text("清空本子类", color = colors.danger) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null, tint = colors.danger) },
-                                onClick = { menuOpen = false; showClear = true },
+                                onClick = {
+                                    menuOpen = false
+                                    if (state.isAllSelected) {
+                                        messenger.show("「全部」下不能清空，请先选择一个子类")
+                                    } else {
+                                        showClear = true
+                                    }
+                                },
                             )
                         }
                     }
@@ -246,23 +261,50 @@ private fun KeywordLibraryScreen(
 
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.categories, key = { it.code }) { category ->
-                    val selected = category.code == state.categoryCode
+                // 「全部」固定排第一：查看当前大类下全部子类的关键词，不参与长按/置顶
+                item(key = CategoryPins.ALL_CODE) {
+                    val selected = state.isAllSelected
                     Text(
-                        text = category.label,
+                        text = CategoryPins.ALL_LABEL,
                         style = MaterialTheme.typography.labelLarge,
                         color = if (selected) colors.onPrimary else colors.textSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(if (selected) colors.primary else colors.soft)
-                            .combinedClickable(
-                                onClick = { viewModel.selectCategory(category.code) },
-                                onLongClick = {
-                                    if (state.isCustom(category.code)) removeCategoryCode = category.code
-                                },
-                            )
+                            .clickable { viewModel.selectCategory(CategoryPins.ALL_CODE) }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )
+                }
+                items(state.categories, key = { it.code }) { category ->
+                    val selected = category.code == state.categoryCode
+                    val pinned = category.code in state.pinnedCodes
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (selected) colors.primary else colors.soft)
+                            .combinedClickable(
+                                onClick = { viewModel.selectCategory(category.code) },
+                                // 长按子类：置顶 / 取消置顶；自定义子类还可以删除
+                                onLongClick = { categoryMenuCode = category.code },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (pinned) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = "已置顶",
+                                tint = if (selected) colors.onPrimary else colors.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = category.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.onPrimary else colors.textSecondary,
+                        )
+                    }
                 }
                 item {
                     Text(
@@ -329,10 +371,14 @@ private fun KeywordLibraryScreen(
                         description = "搜索会同时匹配当前大类下所有子类，换个词再试。",
                     )
 
-                    !state.isSearching && state.keywords.isEmpty() && state.loaded -> PlaceholderState(
+                    !state.isSearching && visibleKeywords.isEmpty() && state.loaded -> PlaceholderState(
                         icon = Icons.Filled.Cloud,
                         title = "「${state.categoryLabel}」还没有关键词",
-                        description = "点右下角悬浮球里的「添加关键词」逐个录入，或用批量导入一次贴一批",
+                        description = if (state.isAllSelected) {
+                            "先选择一个子类，再用右下角悬浮球里的「添加关键词」录入，或用批量导入一次贴一批"
+                        } else {
+                            "点右下角悬浮球里的「添加关键词」逐个录入，或用批量导入一次贴一批"
+                        },
                     )
 
                     else -> KeywordFlow(
@@ -362,8 +408,20 @@ private fun KeywordLibraryScreen(
         BallScrim(visible = ballExpanded) { ballExpanded = false }
         FloatingBallMenu(
             actions = listOf(
-                BallAction(label = "添加关键词", icon = Icons.Filled.Add) { showAdd = true },
-                BallAction(label = "批量导入", icon = Icons.Filled.FileUpload) { showBulk = true },
+                BallAction(label = "添加关键词", icon = Icons.Filled.Add) {
+                    if (state.isAllSelected) {
+                        messenger.show("「全部」下不能添加关键词，请先选择一个子类")
+                    } else {
+                        showAdd = true
+                    }
+                },
+                BallAction(label = "批量导入", icon = Icons.Filled.FileUpload) {
+                    if (state.isAllSelected) {
+                        messenger.show("「全部」下不能批量导入，请先选择一个子类")
+                    } else {
+                        showBulk = true
+                    }
+                },
                 BallAction(label = "AI 分析", icon = Icons.Filled.AutoAwesome) { showAi = true },
             ),
             expanded = ballExpanded,
@@ -453,12 +511,40 @@ private fun KeywordLibraryScreen(
             initialValue = "",
             maxLength = 12,
             confirmLabel = "新增",
-            helper = "子类会排在「其他」之前，长按可删除",
+            helper = "子类会排在「其他」之前，长按可置顶或删除",
             onConfirm = { name ->
                 showAddCategory = false
                 viewModel.addCategory(name)
             },
             onDismiss = { showAddCategory = false },
+        )
+    }
+
+    categoryMenuCode?.let { code ->
+        val label = state.categories.firstOrNull { it.code == code }?.label ?: return@let
+        val pinned = code in state.pinnedCodes
+        ActionSheet(
+            title = "子类「$label」",
+            onDismiss = { categoryMenuCode = null },
+            actions = buildList {
+                add(
+                    SheetAction(
+                        label = if (pinned) "取消置顶子类" else "置顶子类",
+                        icon = Icons.Filled.PushPin,
+                        onClick = { viewModel.toggleCategoryPinned(code) },
+                    ),
+                )
+                if (state.isCustom(code)) {
+                    add(
+                        SheetAction(
+                            label = "删除子类",
+                            icon = Icons.Filled.Delete,
+                            destructive = true,
+                            onClick = { removeCategoryCode = code },
+                        ),
+                    )
+                }
+            },
         )
     }
 

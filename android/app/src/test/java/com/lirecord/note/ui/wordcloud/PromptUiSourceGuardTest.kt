@@ -236,12 +236,20 @@ class PromptUiSourceGuardTest {
     // ---------------------------------------------------------------- ViewModel
 
     @Test
-    fun `搜索态跨当前大类所有子类过滤`() {
+    fun `搜索态跨当前大类所有子类过滤且全部态展示全部提示词`() {
         assertTrue(
             "搜索必须走 PromptFilter 客户端过滤",
             promptViewModel.contains("PromptFilter.filter(allPrompts, query)"),
         )
-        assertTrue("未搜索时只看当前子类", promptViewModel.contains("if (isSearching) PromptFilter.filter(allPrompts, query) else prompts"))
+        assertTrue(
+            "未搜索时：全部态看全量，具体子类只看当前子类",
+            promptViewModel.contains("isAllSelected -> allPrompts") &&
+                promptViewModel.contains("else -> prompts"),
+        )
+        assertTrue(
+            "全部态判定为虚拟子类哨兵",
+            promptViewModel.contains("val isAllSelected: Boolean get() = CategoryPins.isAll(categoryCode)"),
+        )
         assertTrue("搜索态判定为 query 非空", promptViewModel.contains("val isSearching: Boolean get() = query.isNotBlank()"))
         assertTrue("同时要订阅整个大类的提示词", promptViewModel.contains("repository.observeKind(kind)"))
     }

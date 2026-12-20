@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.2.3",
+            date = "2026-12-20",
+            highlights = listOf(
+                "词云库「关键词 / 提示词」两个 Tab 的子类栏新增「全部」：一次查看当前大类下全部数据",
+                "子类支持置顶：长按子类选择「置顶子类 / 取消置顶子类」，置顶的排在最前并带图钉，按 Tab、按大类分别记录",
+                "「全部」下新增、批量导入、清空子类需要先选具体子类，会给出提示避免写错分类",
+            ),
+        ),
+        AppRelease(
             version = "1.2.2",
             date = "2026-12-19",
             highlights = listOf(

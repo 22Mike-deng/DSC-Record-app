@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lirecord.note.domain.model.CategoryPins
 import com.lirecord.note.domain.model.KeywordKind
 import com.lirecord.note.domain.model.PROMPT_TEXT_MAX
 import com.lirecord.note.domain.model.PROMPT_TITLE_MAX
@@ -126,6 +128,8 @@ internal fun PromptLibraryScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var showAddCategory by remember { mutableStateOf(false) }
     var removeCategoryCode by remember { mutableStateOf<String?>(null) }
+    // 长按子类 chip 弹出的操作表：置顶 / 取消置顶，自定义子类额外提供删除
+    var categoryMenuCode by remember { mutableStateOf<String?>(null) }
     var showClear by remember { mutableStateOf(false) }
     // 多选删除：长按进入选择，再点选其他项，最后统一确认删除
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -133,6 +137,8 @@ internal fun PromptLibraryScreen(
 
     val visiblePrompts = state.visiblePrompts
     val selectionMode = selectedIds.isNotEmpty()
+    // 「全部」显示整个大类的条数，具体子类显示该子类条数
+    val shownCount = if (state.isAllSelected) state.allPrompts.size else state.prompts.size
     // 展开弹窗跟着列表数据走：编辑/删除后内容即时更新，条目被删则自动关闭
     val expandedPrompt = expandedId?.let { id ->
         state.allPrompts.firstOrNull { it.id == id } ?: state.prompts.firstOrNull { it.id == id }
@@ -182,7 +188,7 @@ internal fun PromptLibraryScreen(
                 subtitle = if (state.isSearching) {
                     "搜索到 ${visiblePrompts.size} 条 · ${state.kind.label}"
                 } else {
-                    "${state.kind.label} · ${state.categoryLabel} · ${state.prompts.size} 条提示词"
+                    "${state.kind.label} · ${state.categoryLabel} · $shownCount 条提示词"
                 },
                 onBack = onBack,
                 actions = {
@@ -215,7 +221,14 @@ internal fun PromptLibraryScreen(
                             DropdownMenuItem(
                                 text = { Text("清空本子类", color = colors.danger) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null, tint = colors.danger) },
-                                onClick = { menuOpen = false; showClear = true },
+                                onClick = {
+                                    menuOpen = false
+                                    if (state.isAllSelected) {
+                                        messenger.show("「全部」下不能清空，请先选择一个子类")
+                                    } else {
+                                        showClear = true
+                                    }
+                                },
                             )
                         }
                     }
@@ -240,23 +253,50 @@ internal fun PromptLibraryScreen(
 
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.categories, key = { it.code }) { category ->
-                    val selected = category.code == state.categoryCode
+                // 「全部」固定排第一：查看当前大类下全部子类的提示词，不参与长按/置顶
+                item(key = CategoryPins.ALL_CODE) {
+                    val selected = state.isAllSelected
                     Text(
-                        text = category.label,
+                        text = CategoryPins.ALL_LABEL,
                         style = MaterialTheme.typography.labelLarge,
                         color = if (selected) colors.onPrimary else colors.textSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(if (selected) colors.primary else colors.soft)
-                            .combinedClickable(
-                                onClick = { viewModel.selectCategory(category.code) },
-                                onLongClick = {
-                                    if (state.isCustom(category.code)) removeCategoryCode = category.code
-                                },
-                            )
+                            .clickable { viewModel.selectCategory(CategoryPins.ALL_CODE) }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )
+                }
+                items(state.categories, key = { it.code }) { category ->
+                    val selected = category.code == state.categoryCode
+                    val pinned = category.code in state.pinnedCodes
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (selected) colors.primary else colors.soft)
+                            .combinedClickable(
+                                onClick = { viewModel.selectCategory(category.code) },
+                                // 长按子类：置顶 / 取消置顶；自定义子类还可以删除
+                                onLongClick = { categoryMenuCode = category.code },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (pinned) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = "已置顶",
+                                tint = if (selected) colors.onPrimary else colors.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = category.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.onPrimary else colors.textSecondary,
+                        )
+                    }
                 }
                 item {
                     Text(
@@ -307,10 +347,14 @@ internal fun PromptLibraryScreen(
                     description = "搜索会跨当前大类的所有子类，换个词再试。",
                 )
 
-                !state.isSearching && state.prompts.isEmpty() && state.loaded -> PlaceholderState(
+                !state.isSearching && visiblePrompts.isEmpty() && state.loaded -> PlaceholderState(
                     icon = Icons.Filled.Cloud,
                     title = "「${state.categoryLabel}」还没有提示词",
-                    description = "点右下角 + 新增，或从右上角导入提示词库备份",
+                    description = if (state.isAllSelected) {
+                        "先选择一个子类，再点右下角 + 新增，或从右上角导入提示词库备份"
+                    } else {
+                        "点右下角 + 新增，或从右上角导入提示词库备份"
+                    },
                 )
 
                 else -> LazyColumn(
@@ -358,7 +402,13 @@ internal fun PromptLibraryScreen(
                 .shadow(elevation = 10.dp, shape = RoundedCornerShape(20.dp))
                 .clip(RoundedCornerShape(20.dp))
                 .background(colors.primary)
-                .clickable { showNew = true },
+                .clickable {
+                    if (state.isAllSelected) {
+                        messenger.show("「全部」下不能新增提示词，请先选择一个子类")
+                    } else {
+                        showNew = true
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -449,12 +499,40 @@ internal fun PromptLibraryScreen(
             initialValue = "",
             maxLength = PromptCatalog.CATEGORY_NAME_MAX,
             confirmLabel = "新增",
-            helper = "子类会排在「其他」之前，长按可删除",
+            helper = "子类会排在「其他」之前，长按可置顶或删除",
             onConfirm = { name ->
                 showAddCategory = false
                 viewModel.addCategory(name)
             },
             onDismiss = { showAddCategory = false },
+        )
+    }
+
+    categoryMenuCode?.let { code ->
+        val label = state.categories.firstOrNull { it.code == code }?.label ?: return@let
+        val pinned = code in state.pinnedCodes
+        ActionSheet(
+            title = "子类「$label」",
+            onDismiss = { categoryMenuCode = null },
+            actions = buildList {
+                add(
+                    SheetAction(
+                        label = if (pinned) "取消置顶子类" else "置顶子类",
+                        icon = Icons.Filled.PushPin,
+                        onClick = { viewModel.toggleCategoryPinned(code) },
+                    ),
+                )
+                if (state.isCustom(code)) {
+                    add(
+                        SheetAction(
+                            label = "删除子类",
+                            icon = Icons.Filled.Delete,
+                            destructive = true,
+                            onClick = { removeCategoryCode = code },
+                        ),
+                    )
+                }
+            },
         )
     }
 

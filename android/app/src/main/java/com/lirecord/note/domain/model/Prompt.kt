@@ -195,20 +195,31 @@ object PromptCatalog {
 
     /**
      * 内置子类 + 用户自定义子类：
-     * 自定义排在「其他」之前（「其他」永远收尾），与内置编码冲突或彼此重复的不收。
+     * 自定义排在「其他」之前（「其他」永远收尾），与内置编码冲突或彼此重复的不收；
+     * 最后把置顶子类按置顶顺序提到最前。
      */
-    fun merge(kind: KeywordKind, custom: List<PromptCategory>): List<PromptCategory> {
+    fun merge(
+        kind: KeywordKind,
+        custom: List<PromptCategory>,
+        pinned: List<String> = emptyList(),
+    ): List<PromptCategory> {
         val builtin = categories(kind)
-        if (custom.isEmpty()) return builtin
-        val other = builtin.filter { it.code == OTHER_CODE }
-        val withoutOther = builtin.filterNot { it.code == OTHER_CODE }
-        val builtinCodes = builtin.map { it.code }.toSet()
-        val acceptedCustom = custom
-            .filter { it.code !in builtinCodes }
-            .distinctBy { it.code }
-        return withoutOther + acceptedCustom + other
+        val merged = if (custom.isEmpty()) {
+            builtin
+        } else {
+            val other = builtin.filter { it.code == OTHER_CODE }
+            val withoutOther = builtin.filterNot { it.code == OTHER_CODE }
+            val builtinCodes = builtin.map { it.code }.toSet()
+            val acceptedCustom = custom
+                .filter { it.code !in builtinCodes }
+                .distinctBy { it.code }
+            withoutOther + acceptedCustom + other
+        }
+        return CategoryPins.order(merged, { it.code }, pinned)
     }
 
-    fun labelOf(kind: KeywordKind, code: String): String =
-        categories(kind).firstOrNull { it.code == code }?.label ?: code
+    fun labelOf(kind: KeywordKind, code: String): String = when {
+        CategoryPins.isAll(code) -> CategoryPins.ALL_LABEL
+        else -> categories(kind).firstOrNull { it.code == code }?.label ?: code
+    }
 }
