@@ -71,6 +71,41 @@ class CategoryPinsTest {
     }
 
     @Test
+    fun `没有置顶时默认选中全部`() {
+        assertEquals(
+            CategoryPins.ALL_CODE,
+            CategoryPins.defaultCode(listOf("STYLE", "LIGHT"), emptyList()),
+        )
+    }
+
+    @Test
+    fun `有置顶时默认选中第一个置顶子类`() {
+        assertEquals(
+            "LIGHT",
+            CategoryPins.defaultCode(listOf("STYLE", "LIGHT", "OTHER"), listOf("LIGHT", "STYLE")),
+        )
+    }
+
+    @Test
+    fun `第一个置顶失效时取下一个仍有效的置顶`() {
+        assertEquals(
+            "CUSTOM_AB12",
+            CategoryPins.defaultCode(
+                listOf("STYLE", "CUSTOM_AB12"),
+                listOf("GONE", "CUSTOM_AB12", "ALSO_GONE"),
+            ),
+        )
+    }
+
+    @Test
+    fun `置顶全部失效时退回全部`() {
+        assertEquals(
+            CategoryPins.ALL_CODE,
+            CategoryPins.defaultCode(listOf("STYLE", "LIGHT"), listOf("GONE", "ALSO_GONE")),
+        )
+    }
+
+    @Test
     fun `关键词目录合并后置顶子类排最前且自定义仍排在其他之前`() {
         val merged = KeywordCatalog.merge(
             KeywordKind.IMAGE,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -62,16 +64,19 @@ fun SheetDialog(
                     .background(Color(0x6610121C))
                     .clickable(onClick = onDismiss),
             )
+            // 固定占屏幕一半高度：内容高于可用空间时可滚动，小屏 / 大字体下操作项不会再被底部裁掉
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .fillMaxHeight(0.5f)
                     .imePadding(),
                 shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
                 color = colors.surface,
             ) {
                 Column(
                     modifier = Modifier
+                        .fillMaxSize()
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
@@ -88,10 +93,14 @@ fun SheetDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        // 标题过长时省略，避免把关闭按钮挤出标题行
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         LiIconButton(onClick = onDismiss, contentDescription = "关闭") {
                             Icon(
@@ -103,8 +112,16 @@ fun SheetDialog(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    content()
-                    Spacer(Modifier.height(4.dp))
+                    // 操作项超出剩余高度时在面板内上下滑动，最后一项不会被底部裁掉
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        content()
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }

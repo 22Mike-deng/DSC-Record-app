@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.2.4",
+            date = "2026-12-20",
+            highlights = listOf(
+                "词云库进入默认选中：有置顶子类时默认第一个置顶子类，没有置顶时默认「全部」，切换大类同样按此规则",
+                "删除当前选中的子类后按同样规则回退：有置顶回第一个置顶，否则回到全部",
+                "底部抽屉固定占屏幕一半高度，内容超出可滚动，小屏与大字体下不再被截断",
+            ),
+        ),
+        AppRelease(
             version = "1.2.3",
             date = "2026-12-20",
             highlights = listOf(

@@ -262,7 +262,14 @@ class PromptUiSourceGuardTest {
             promptViewModel.contains("条提示词，先清空再删除"),
         )
         assertTrue(promptViewModel.contains("\"子类名不能为空或已存在\""))
-        assertTrue("删完子类要退回内置首个子类", promptViewModel.contains("PromptCatalog.categories(state.kind).first().code"))
+        assertTrue(
+            "删完当前子类要按 defaultCode 规则回退（有置顶回第一个置顶，否则「全部」）",
+            promptViewModel.contains("CategoryPins.defaultCode(remainingCodes, remainingPinned)"),
+        )
+        assertFalse(
+            "不能再退回内置首个子类",
+            promptViewModel.contains("PromptCatalog.categories(state.kind).first().code"),
+        )
     }
 
     @Test

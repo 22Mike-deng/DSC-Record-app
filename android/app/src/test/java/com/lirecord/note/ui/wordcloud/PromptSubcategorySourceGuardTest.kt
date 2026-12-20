@@ -12,7 +12,7 @@ import org.junit.Test
  * 这两处逻辑都在 `ViewModel` 与 `DataStore` 里，纯 JVM 单测跑不到（需要 `Context` / `DataStore`），
  * 因此按 [PromptUiSourceGuardTest] 的方式锁源码事实：
  * - 删除**非当前选中**的自定义子类时，不得改动 `categoryCode`、不得清空提示词列表、不得 `rebind`；
- * - 删除**当前选中**的自定义子类时，才退回内置首个子类并重新订阅；
+ * - 删除**当前选中**的自定义子类时，按默认规则回退（有置顶回第一个仍有效的置顶，否则「全部」）并重新订阅；
  * - 两条路径都先做「子类下还有提示词就拒绝」的检查，且都发「已删除子类」提示；
  * - 自定义子类 code 不再取名称 `hashCode()`（碰撞会让两个子类共用一个 code），改用 UUID 短码，
  *   同大类内撞码时重试。
@@ -81,7 +81,7 @@ class PromptSubcategorySourceGuardTest {
 
         assertTrue(
             "重置逻辑（categoryCode / rebind）必须排在非选中分支之后",
-            branchAt < removeCategoryBlock.indexOf("categoryCode = PromptCatalog.categories"),
+            branchAt < removeCategoryBlock.indexOf("categoryCode = CategoryPins.defaultCode("),
         )
         assertTrue(
             "rebind 必须排在非选中分支之后",
@@ -90,14 +90,28 @@ class PromptSubcategorySourceGuardTest {
     }
 
     @Test
-    fun `当前选中的子类被删时退回内置首项并重新订阅`() {
+    fun `当前选中的子类被删时按默认规则回退并重新订阅`() {
+        // 1.2.4 起不再退回「内置首个子类」，改为有置顶回第一个仍有效的置顶子类，否则「全部」
         assertEquals(
-            "选中子类被删后应退回内置首个子类",
+            "选中子类被删后应按 defaultCode 回退（唯一一处）",
             1,
-            Regex("""categoryCode = PromptCatalog\.categories\(state\.kind\)\.first\(\)\.code""")
+            Regex("""categoryCode = CategoryPins\.defaultCode\(remainingCodes, remainingPinned\)""")
                 .findAll(removeCategoryBlock).count(),
         )
+        assertTrue(
+            "回退用的剩余子类必须剔除被删掉的 code",
+            removeCategoryBlock.contains("it.categories.map { category -> category.code }.filterNot { other -> other == code }"),
+        )
+        assertTrue(
+            "回退用的置顶列表必须剔除被删掉的 code",
+            removeCategoryBlock.contains("it.pinnedCodes.filterNot { pinnedCode -> pinnedCode == code }"),
+        )
+        assertFalse(
+            "又出现退回内置首项的旧逻辑",
+            removeCategoryBlock.contains("PromptCatalog.categories(state.kind).first()"),
+        )
         assertTrue("重置时应先清空旧子类的列表", removeCategoryBlock.contains("prompts = emptyList()"))
+        assertTrue("回退后要等新子类的数据流", removeCategoryBlock.contains("loaded = false"))
         assertTrue("改完 categoryCode 必须重新订阅该子类的提示词", removeCategoryBlock.contains("rebind()"))
     }
 

@@ -28,7 +28,8 @@ import kotlinx.coroutines.launch
 
 data class PromptLibraryUiState(
     val kind: KeywordKind = KeywordKind.IMAGE,
-    val categoryCode: String = PromptCatalog.image.first().code,
+    /** 默认选中虚拟子类「全部」；进入页面后由首个置顶子类（若有）接管。 */
+    val categoryCode: String = CategoryPins.ALL_CODE,
     val categories: List<PromptCategory> = PromptCatalog.image,
     /** 当前大类被置顶的子类 code（最新置顶在前），仅用于展示排序与图钉标记。 */
     val pinnedCodes: List<String> = emptyList(),
@@ -91,6 +92,9 @@ class PromptLibraryViewModel(
     private var customCategories: Map<KeywordKind, List<PromptCategory>> = emptyMap()
     private var pinnedCategories: Map<KeywordKind, List<String>> = emptyMap()
 
+    /** 进入页面时的默认子类只应用一次，之后置顶变化不得再挪动用户自己选的子类。 */
+    private var initialSelectionApplied = false
+
     init {
         viewModelScope.launch {
             // 自定义子类与置顶列表同源，合并订阅避免两路刷新互相覆盖
@@ -100,15 +104,30 @@ class PromptLibraryViewModel(
                 customCategories = custom
                 pinnedCategories = pinned
                 val kind = _uiState.value.kind
-                _uiState.update {
-                    it.copy(
-                        categories = PromptCatalog.merge(
-                            kind,
-                            custom[kind].orEmpty(),
-                            pinned[kind].orEmpty(),
-                        ),
-                        pinnedCodes = pinned[kind].orEmpty(),
-                    )
+                val pinnedForKind = pinned[kind].orEmpty()
+                val categories = PromptCatalog.merge(kind, custom[kind].orEmpty(), pinnedForKind)
+                if (!initialSelectionApplied) {
+                    // 默认选中：有置顶取第一个置顶子类，否则「全部」；首个置顶失效时由 defaultCode 跳过
+                    initialSelectionApplied = true
+                    val before = _uiState.value.categoryCode
+                    val target = CategoryPins.defaultCode(categories.map { it.code }, pinnedForKind)
+                    val switched = target != before
+                    _uiState.update {
+                        it.copy(
+                            categories = categories,
+                            pinnedCodes = pinnedForKind,
+                            categoryCode = target,
+                            prompts = if (switched) emptyList() else it.prompts,
+                            loaded = if (switched) false else it.loaded,
+                        )
+                    }
+                    // 初态就是「全部」时 init 里的 rebind() 已在订阅全量流，不重复订阅
+                    if (switched) rebind()
+                } else {
+                    // 置顶 / 子类变化只刷新列表与图钉标记，不动当前选中的子类
+                    _uiState.update {
+                        it.copy(categories = categories, pinnedCodes = pinnedForKind)
+                    }
                 }
             }
         }
@@ -124,7 +143,8 @@ class PromptLibraryViewModel(
                 kind = kind,
                 categories = categories,
                 pinnedCodes = pinned,
-                categoryCode = categories.first().code,
+                // 换大类按同一规则：有置顶取第一个置顶，否则「全部」
+                categoryCode = CategoryPins.defaultCode(categories.map { c -> c.code }, pinned),
                 prompts = emptyList(),
                 allPrompts = emptyList(),
                 query = "",
@@ -287,11 +307,15 @@ class PromptLibraryViewModel(
                 // 子类 chips 由 categoryStore 的 flow 自动刷新，当前选中与提示词列表保持不动
                 return@launch
             }
-            // 当前子类已被删掉：退回内置第一个子类并重新订阅该子类的提示词
+            // 当前子类已被删掉：按默认规则回退（有置顶回第一个置顶，否则「全部」）并重新订阅
             _uiState.update {
+                val remainingCodes = it.categories.map { category -> category.code }.filterNot { other -> other == code }
+                val remainingPinned = it.pinnedCodes.filterNot { pinnedCode -> pinnedCode == code }
                 it.copy(
-                    categoryCode = PromptCatalog.categories(state.kind).first().code,
+                    categoryCode = CategoryPins.defaultCode(remainingCodes, remainingPinned),
                     prompts = emptyList(),
+                    allPrompts = emptyList(),
+                    loaded = false,
                 )
             }
             rebind()

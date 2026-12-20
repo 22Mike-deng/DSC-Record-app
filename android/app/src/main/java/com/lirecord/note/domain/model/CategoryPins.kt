@@ -41,4 +41,13 @@ object CategoryPins {
     /** 去掉被删除子类的置顶记录，避免置顶列表里留下死 code。 */
     fun without(pinned: List<String>, code: String): List<String> =
         pinned.filterNot { it == code }
+
+    /**
+     * 默认选中的子类：有置顶时取第一个仍有效的置顶子类（最新置顶在前），否则回到「全部」。
+     *
+     * 置顶列表可能残留已删除 / 不属于当前大类的 code，所以只认 [codes] 里真实存在的项；
+     * 全部置顶都失效时同样退回 [ALL_CODE]，不会选中一个不存在的子类。
+     */
+    fun defaultCode(codes: List<String>, pinned: List<String>): String =
+        pinned.firstOrNull { it in codes } ?: ALL_CODE
 }

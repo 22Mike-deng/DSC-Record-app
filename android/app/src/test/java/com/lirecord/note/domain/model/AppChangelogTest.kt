@@ -25,14 +25,18 @@ class AppChangelogTest {
     }
 
     @Test
-    fun `最新一条是 1_2_3 且日期与内容对得上`() {
+    fun `最新一条是 1_2_4 且日期与内容对得上`() {
         val latest = AppChangelog.entries.first()
 
-        assertEquals("最新版本应排在最前", "1.2.3", latest.version)
-        assertEquals("1.2.3 的发版日期", "2026-12-20", latest.date)
+        assertEquals("最新版本应排在最前", "1.2.4", latest.version)
+        assertEquals("1.2.4 的发版日期", "2026-12-20", latest.date)
         assertTrue(
-            "1.2.3 的变更说明应提到子类置顶或全部",
+            "1.2.4 的变更说明应提到置顶默认子类或「全部」",
             latest.highlights.any { it.contains("置顶") || it.contains("全部") },
+        )
+        assertTrue(
+            "1.2.4 的变更说明应提到抽屉半屏可滚动",
+            latest.highlights.any { it.contains("滚动") || it.contains("抽屉") },
         )
     }
 
