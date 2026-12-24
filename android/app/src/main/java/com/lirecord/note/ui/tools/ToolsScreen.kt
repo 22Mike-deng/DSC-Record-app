@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Star
@@ -241,6 +242,7 @@ internal fun ToolIcon.vector(): ImageVector = when (this) {
     ToolIcon.BOLT -> Icons.Filled.Bolt
     ToolIcon.STAR -> Icons.Filled.Star
     ToolIcon.WATERMARK -> Icons.Filled.BrandingWatermark
+    ToolIcon.LINK -> Icons.Filled.Explore
     ToolIcon.TOOL -> Icons.Filled.Build
 }
 

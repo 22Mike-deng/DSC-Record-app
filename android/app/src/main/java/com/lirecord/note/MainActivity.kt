@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +29,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.lirecord.note.domain.model.AppearanceSettings
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.components.BallAction
 import com.lirecord.note.ui.components.BallScrim
@@ -43,6 +47,8 @@ import com.lirecord.note.ui.navigation.LiBottomBar
 import com.lirecord.note.ui.navigation.LiRecordNavHost
 import com.lirecord.note.ui.navigation.Routes
 import com.lirecord.note.ui.navigation.navigateToTab
+import com.lirecord.note.ui.theme.AppBackground
+import com.lirecord.note.ui.theme.AppearanceColors
 import com.lirecord.note.ui.theme.LiRecordTheme
 import com.lirecord.note.ui.theme.LocalLiColors
 
@@ -59,9 +65,47 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
         setContent {
-            LiRecordTheme {
+            val container = (applicationContext as LiRecordApplication).container
+            val appearance by container.appearanceStore.observe()
+                .collectAsStateWithLifecycle(initialValue = AppearanceSettings())
+            val systemDark = isSystemInDarkTheme()
+            val hasMediaBackground = appearance.hasCustomBackground
+            val basePalette = remember(appearance.mode, appearance.customColor, systemDark) {
+                AppearanceColors.buildPalette(
+                    mode = appearance.mode,
+                    customColor = appearance.customColor,
+                    systemDark = systemDark,
+                    hasMediaBackground = false,
+                )
+            }
+            val palette = remember(basePalette, hasMediaBackground) {
+                // 有自定义背景时：底色透明露出媒体层，卡片/输入底变半透明毛玻璃
+                if (hasMediaBackground) {
+                    basePalette.copy(
+                        background = Color.Transparent,
+                        surface = basePalette.surface.copy(alpha = 0.90f),
+                        soft = basePalette.soft.copy(alpha = 0.80f),
+                        line = basePalette.line.copy(alpha = 0.70f),
+                    )
+                } else {
+                    basePalette
+                }
+            }
+            val scrim = remember(appearance.mode, appearance.customColor, systemDark, hasMediaBackground) {
+                AppearanceColors.scrimColor(appearance, systemDark)
+            }
+            LiRecordTheme(colors = palette) {
                 CompositionLocalProvider(LocalMessenger provides messenger) {
-                    LiRecordApp()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (hasMediaBackground) {
+                            AppBackground(
+                                settings = appearance,
+                                scrimColor = scrim,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        LiRecordApp()
+                    }
                 }
             }
         }

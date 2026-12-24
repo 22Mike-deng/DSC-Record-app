@@ -20,6 +20,12 @@ enum class ToolId(val route: String, val title: String, val description: String,
         description = "文字水印，六种布局实时预览",
         defaultIcon = ToolIcon.WATERMARK,
     ),
+    NAV(
+        route = "tool-nav",
+        title = "导航",
+        description = "网站收录导航，全屏浏览一键返回",
+        defaultIcon = ToolIcon.LINK,
+    ),
     ;
 
     companion object {
@@ -37,6 +43,7 @@ enum class ToolIcon(val label: String) {
     BOLT("闪电"),
     STAR("星标"),
     WATERMARK("水印"),
+    LINK("导航"),
     TOOL("工具"),
     ;
 

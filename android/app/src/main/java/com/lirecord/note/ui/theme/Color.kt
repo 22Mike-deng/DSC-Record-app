@@ -82,6 +82,34 @@ val DarkLiColors = LiColors(
     greenSoft = Color(0xFF19352D),
 )
 
+/**
+ * 护眼模式：暖纸色底、墨绿强调，压低蓝光刺激，长时间阅读不刺眼。
+ * 结构与 [LightLiColors] 对齐，业务页无需区分模式。
+ */
+val EyeCareLiColors = LiColors(
+    isDark = false,
+    background = Color(0xFFF3EFE0),
+    surface = Color(0xFFFBF8EC),
+    soft = Color(0xFFEAE6D4),
+    line = Color(0xFFDCD7C3),
+    textPrimary = Color(0xFF33372C),
+    textSecondary = Color(0xFF6B7060),
+    textFaint = Color(0xFF989C8B),
+    primary = Color(0xFF4F7F52),
+    onPrimary = Color(0xFFFFFFFF),
+    primarySoft = Color(0xFFE1EBDD),
+    success = Color(0xFF3F8F6C),
+    successSoft = Color(0xFFE0EFE7),
+    danger = Color(0xFFC25B57),
+    dangerSoft = Color(0xFFF6E4E0),
+    blue = Color(0xFF4E7FB5),
+    blueSoft = Color(0xFFE3ECF2),
+    amber = Color(0xFFB58A3C),
+    amberSoft = Color(0xFFF4EAD2),
+    green = Color(0xFF4F8F6A),
+    greenSoft = Color(0xFFE2EFE5),
+)
+
 val LocalLiColors = staticCompositionLocalOf { LightLiColors }
 
 /** 分类与专辑按 ID 轮换 4 种强调色，与原型一致。 */

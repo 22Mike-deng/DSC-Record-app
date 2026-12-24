@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.3.0",
+            date = "2026-12-24",
+            highlights = listOf(
+                "外观大更新：设置里新增「主题与背景」，可选跟随系统 / 白天 / 夜间 / 护眼模式，支持 RGB 自定义主题色与自定义图片或视频背景",
+                "自定义背景自动叠半透明遮罩，卡片与底栏半透明；视频背景静音循环、退到后台自动暂停，可随时移除",
+                "工具新增「导航」：全屏内嵌网站收录导航，左上角「返回应用」一键回到应用",
+            ),
+        ),
+        AppRelease(
             version = "1.2.4",
             date = "2026-12-20",
             highlights = listOf(

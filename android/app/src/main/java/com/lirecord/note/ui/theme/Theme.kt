@@ -9,12 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 
 @Composable
 fun LiRecordTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    colors: LiColors = if (isSystemInDarkTheme()) DarkLiColors else LightLiColors,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (darkTheme) DarkLiColors else LightLiColors
-
-    val scheme = if (darkTheme) {
+    val scheme = if (colors.isDark) {
         darkColorScheme(
             primary = colors.primary,
             onPrimary = colors.onPrimary,

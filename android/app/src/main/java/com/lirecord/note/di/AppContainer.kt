@@ -4,6 +4,7 @@ import android.content.Context
 import com.lirecord.note.data.backup.JsonBackupRepository
 import com.lirecord.note.data.link.LinkPreviewRepository
 import com.lirecord.note.data.local.database.LiRecordDatabase
+import com.lirecord.note.data.local.datastore.AppearanceStore
 import com.lirecord.note.data.local.datastore.DraftStore
 import com.lirecord.note.data.local.datastore.KeywordCategoryStore
 import com.lirecord.note.data.local.datastore.ModelConfigStore
@@ -75,6 +76,9 @@ class AppContainer(context: Context) {
 
     /** 工具卡片的自定义图标。 */
     val toolIconStore = ToolIconStore(appContext)
+
+    /** 外观设置：主题模式、RGB 主题色、自定义图片/视频背景。 */
+    val appearanceStore = AppearanceStore(appContext)
 
     /** 词云库：关键词存取、备份与 AI 分析。 */
     val keywordRepository: KeywordRepository = OfflineKeywordRepository(appContext, database)

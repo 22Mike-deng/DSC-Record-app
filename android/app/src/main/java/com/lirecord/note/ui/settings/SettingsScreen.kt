@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +67,7 @@ private fun appVersionName(context: android.content.Context): String = runCatchi
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenModelSettings: () -> Unit,
+    onOpenAppearance: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val colors = LocalLiColors.current
@@ -189,10 +191,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(20.dp))
             GroupTitle("外观")
             SettingsRow(
-                icon = Icons.Filled.Search,
-                title = "主题",
-                subtitle = "跟随系统深色或浅色模式",
-                onClick = { messenger.show("当前跟随系统主题") },
+                icon = Icons.Filled.Palette,
+                title = "主题与背景",
+                subtitle = "白天 / 夜间 / 护眼模式、RGB 主题色、自定义图片或视频背景",
+                onClick = onOpenAppearance,
             )
 
             Spacer(Modifier.height(20.dp))

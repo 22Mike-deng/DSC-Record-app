@@ -18,11 +18,13 @@ import com.lirecord.note.ui.record.RecordDetailScreen
 import com.lirecord.note.ui.record.RecordEditorScreen
 import com.lirecord.note.ui.record.RecordListScreen
 import com.lirecord.note.ui.search.SearchScreen
+import com.lirecord.note.ui.settings.AppearanceScreen
 import com.lirecord.note.ui.settings.ModelSettingsScreen
 import com.lirecord.note.ui.settings.SettingsScreen
 import com.lirecord.note.ui.skills.SkillsScreen
 import com.lirecord.note.domain.model.ToolId
 import com.lirecord.note.ui.tools.CompressToolScreen
+import com.lirecord.note.ui.tools.NavWebScreen
 import com.lirecord.note.ui.tools.SplitToolScreen
 import com.lirecord.note.ui.tools.WatermarkToolScreen
 import com.lirecord.note.ui.tools.ToolsScreen
@@ -46,6 +48,7 @@ object Routes {
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val MODEL_SETTINGS = "model-settings"
+    const val APPEARANCE = "appearance"
 
     const val NO_RECORD = -1L
 
@@ -164,6 +167,10 @@ fun LiRecordNavHost(navController: NavHostController) {
             WatermarkToolScreen(onBack = { navController.popBackStack() })
         }
 
+        composable(ToolId.NAV.route) {
+            NavWebScreen(onBack = { navController.popBackStack() })
+        }
+
         composable(
             route = Routes.COLLECTION,
             arguments = listOf(
@@ -196,11 +203,16 @@ fun LiRecordNavHost(navController: NavHostController) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenModelSettings = { navController.navigate(Routes.MODEL_SETTINGS) },
+                onOpenAppearance = { navController.navigate(Routes.APPEARANCE) },
             )
         }
 
         composable(Routes.MODEL_SETTINGS) {
             ModelSettingsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.APPEARANCE) {
+            AppearanceScreen(onBack = { navController.popBackStack() })
         }
     }
 }
