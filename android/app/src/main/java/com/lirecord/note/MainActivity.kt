@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.lirecord.note.domain.model.AppearanceSettings
+import com.lirecord.note.domain.model.AppearanceStyle
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.components.BallAction
 import com.lirecord.note.ui.components.BallScrim
@@ -50,7 +51,9 @@ import com.lirecord.note.ui.navigation.navigateToTab
 import com.lirecord.note.ui.theme.AppBackground
 import com.lirecord.note.ui.theme.AppearanceColors
 import com.lirecord.note.ui.theme.LiRecordTheme
+import com.lirecord.note.ui.theme.LiStyles
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.ThemeStyleDecor
 
 class MainActivity : ComponentActivity() {
 
@@ -70,15 +73,22 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = AppearanceSettings())
             val systemDark = isSystemInDarkTheme()
             val hasMediaBackground = appearance.hasCustomBackground
-            val basePalette = remember(appearance.mode, appearance.customColor, systemDark) {
+            val styleTokens = remember(appearance.style) { LiStyles.of(appearance.style) }
+            val basePalette = remember(
+                appearance.mode,
+                appearance.customColor,
+                appearance.style,
+                systemDark,
+            ) {
                 AppearanceColors.buildPalette(
                     mode = appearance.mode,
                     customColor = appearance.customColor,
                     systemDark = systemDark,
                     hasMediaBackground = false,
+                    style = appearance.style,
                 )
             }
-            val palette = remember(basePalette, hasMediaBackground) {
+            val palette = remember(basePalette, hasMediaBackground, appearance.style) {
                 // 有自定义背景时：底色透明露出媒体层，卡片/输入底变半透明毛玻璃
                 if (hasMediaBackground) {
                     basePalette.copy(
@@ -91,10 +101,16 @@ class MainActivity : ComponentActivity() {
                     basePalette
                 }
             }
-            val scrim = remember(appearance.mode, appearance.customColor, systemDark, hasMediaBackground) {
+            val scrim = remember(
+                appearance.mode,
+                appearance.customColor,
+                appearance.style,
+                systemDark,
+                hasMediaBackground,
+            ) {
                 AppearanceColors.scrimColor(appearance, systemDark)
             }
-            LiRecordTheme(colors = palette) {
+            LiRecordTheme(colors = palette, style = styleTokens) {
                 CompositionLocalProvider(LocalMessenger provides messenger) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (hasMediaBackground) {
@@ -106,6 +122,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         LiRecordApp()
+                        // 节日装饰层叠在内容之上：低透明度、不消费手势，只做氛围
+                        if (appearance.style != AppearanceStyle.DEFAULT) {
+                            ThemeStyleDecor(
+                                style = appearance.style,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
                     }
                 }
             }

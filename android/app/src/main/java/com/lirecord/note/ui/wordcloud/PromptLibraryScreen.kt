@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,6 +94,8 @@ import com.lirecord.note.ui.components.SegmentedTabRow
 import com.lirecord.note.ui.components.SheetAction
 import com.lirecord.note.ui.components.relativeTimeLabel
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 
 /** 提示词库备份文件名固定不带时间戳：同一份快照反复导出应覆盖同名文件。 */
 private const val PROMPT_BACKUP_FILE_NAME = "DSC-Record-提示词库.lirecord.json"
@@ -573,16 +574,23 @@ private fun PromptCard(
     onDelete: () -> Unit,
 ) {
     val colors = LocalLiColors.current
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = liCardShape()
     var showActions by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    // 多选选中态用主色高亮描边（保持 1.3.1 的 1dp 观感）；非选中态跟随内置样式的圆角与边框
+    val cardBorder = if (selected) {
+        Modifier.liCardBorder(cardShape, highlight = colors.primary, highlightWidth = 1.dp)
+    } else {
+        Modifier.liCardBorder(cardShape)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(colors.surface)
-            .border(1.dp, if (selected) colors.primary else colors.line, cardShape)
+            .then(cardBorder)
             .combinedClickable(
                 // 选择态下点击是勾选，避免一边选一边复制
                 onClick = { if (selectionMode) onToggleSelect() else onCopy() },

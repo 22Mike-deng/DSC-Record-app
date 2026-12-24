@@ -3,7 +3,6 @@ package com.lirecord.note.ui.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +48,8 @@ import com.lirecord.note.domain.model.RecordDetails
 import com.lirecord.note.data.image.LocalImageStore
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 import com.lirecord.note.ui.theme.toneMain
 import com.lirecord.note.ui.theme.toneOf
 
@@ -79,13 +80,14 @@ fun RecordGridCard(
 ) {
     val colors = LocalLiColors.current
     val tone = toneOf(details.category.id)
+    val shape = liCardShape()
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+            .liCardBorder(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp),
     ) {
@@ -164,12 +166,13 @@ fun VideoRow(
     onLongClick: (() -> Unit)? = null,
 ) {
     val colors = LocalLiColors.current
+    val shape = liCardShape()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+            .liCardBorder(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,12 +244,13 @@ fun RecordRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLiColors.current
+    val shape = liCardShape()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+            .liCardBorder(shape)
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,

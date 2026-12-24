@@ -40,8 +40,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lirecord.note.ui.components.EmptyState
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.RecordRow
+import com.lirecord.note.domain.model.AppearanceStyle
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.LocalLiStyle
 
 @Composable
 fun CollectionScreen(
@@ -110,19 +112,22 @@ private fun CollectionHero(
     videoCount: Int,
 ) {
     val colors = LocalLiColors.current
+    val style = LocalLiStyle.current
+    // 默认样式沿用 1.3.1 的紫色渐变（深色更暗）；节日样式换用该样式的 hero 渐变（冬至暖金 / 圣诞红绿）
+    val gradient = if (style.style == AppearanceStyle.DEFAULT) {
+        if (colors.isDark) {
+            listOf(Color(0xFF3A3163), Color(0xFF241F3D))
+        } else {
+            listOf(Color(0xFF7B6BFF), Color(0xFF5B4DE0))
+        }
+    } else {
+        style.heroGradient
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(
-                Brush.linearGradient(
-                    if (colors.isDark) {
-                        listOf(Color(0xFF3A3163), Color(0xFF241F3D))
-                    } else {
-                        listOf(Color(0xFF7B6BFF), Color(0xFF5B4DE0))
-                    },
-                ),
-            ),
+            .background(Brush.linearGradient(gradient)),
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawCircle(

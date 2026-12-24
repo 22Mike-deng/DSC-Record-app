@@ -60,6 +60,7 @@ import com.lirecord.note.ui.components.RecordGridCard
 import com.lirecord.note.ui.components.SearchEntry
 import com.lirecord.note.ui.components.SectionHeading
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.LocalLiStyle
 
 @Composable
 fun HomeScreen(
@@ -212,6 +213,7 @@ private fun LibraryCard(
     onRecordVideo: () -> Unit,
 ) {
     val colors = LocalLiColors.current
+    val style = LocalLiStyle.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -224,9 +226,8 @@ private fun LibraryCard(
                 onClick = onToggle,
             )
             .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF7B6BFF), Color(0xFF5B4DE0)),
-                ),
+                // 渐变跟内置样式走：默认紫渐变，冬至暖金，圣诞红绿
+                Brush.linearGradient(style.heroGradient),
             ),
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {

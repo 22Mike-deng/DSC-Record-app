@@ -3,7 +3,6 @@ package com.lirecord.note.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +55,8 @@ import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
 import com.lirecord.note.domain.model.AppChangelog
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 
 /** 版本号直接读应用清单，避免与 build.gradle 里的 versionName 脱节。 */
 @Suppress("DEPRECATION")
@@ -130,12 +131,13 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(10.dp))
+            val privacyShape = liCardShape()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(privacyShape)
                     .background(colors.surface)
-                    .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+                    .liCardBorder(privacyShape)
                     .padding(14.dp),
             ) {
                 Box(
@@ -193,7 +195,7 @@ fun SettingsScreen(
             SettingsRow(
                 icon = Icons.Filled.Palette,
                 title = "主题与背景",
-                subtitle = "白天 / 夜间 / 护眼模式、RGB 主题色、自定义图片或视频背景",
+                subtitle = "白天 / 夜间 / 护眼模式、节日内置样式、RGB 主题色、自定义图片或视频背景",
                 onClick = onOpenAppearance,
             )
 
@@ -286,12 +288,13 @@ private fun SettingsRow(
     busy: Boolean = false,
 ) {
     val colors = LocalLiColors.current
+    val shape = liCardShape()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+            .liCardBorder(shape)
             .clickable(enabled = !busy, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,

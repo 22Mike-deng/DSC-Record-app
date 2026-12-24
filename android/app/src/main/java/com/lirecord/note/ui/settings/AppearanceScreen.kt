@@ -5,12 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,8 +34,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
@@ -42,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +66,7 @@ import coil.compose.AsyncImage
 import com.lirecord.note.LiRecordApplication
 import com.lirecord.note.domain.model.AppearanceMode
 import com.lirecord.note.domain.model.AppearanceSettings
+import com.lirecord.note.domain.model.AppearanceStyle
 import com.lirecord.note.domain.model.BackgroundKind
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
@@ -65,14 +75,22 @@ import com.lirecord.note.ui.components.SecondaryButton
 import com.lirecord.note.ui.theme.AppearanceColors
 import com.lirecord.note.ui.theme.DarkLiColors
 import com.lirecord.note.ui.theme.EyeCareLiColors
+import com.lirecord.note.ui.theme.LiColors
+import com.lirecord.note.ui.theme.LiStyle
+import com.lirecord.note.ui.theme.LiStyles
 import com.lirecord.note.ui.theme.LightLiColors
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * 外观设置页：主题模式（跟随系统 / 白天 / 夜间 / 护眼）、RGB 自定义主题色、自定义图片/视频背景。
+ * 外观设置页：主题模式（跟随系统 / 白天 / 夜间 / 护眼）、内置节日样式、RGB 自定义主题色、
+ * 自定义图片/视频背景。
  *
+ * 页面按 4 个可收起/展开的模块卡片组织，默认只展开「主题模式」，
+ * 其余模块收起时也能从头部摘要看到当前生效的值。
  * 改动即时生效并持久化到 [com.lirecord.note.data.local.datastore.AppearanceStore]；
  * 根布局（MainActivity）统一监听并重建配色，所以所有页面同步变化，无需重启。
  */
@@ -86,6 +104,13 @@ fun AppearanceScreen(onBack: () -> Unit) {
         (context.applicationContext as LiRecordApplication).container.appearanceStore
     }
     val settings by store.observe().collectAsStateWithLifecycle(initialValue = AppearanceSettings())
+    val systemDark = isSystemInDarkTheme()
+
+    // 模块展开状态：默认只展开「主题模式」，其余收起；旋转不丢，重新进入页面回到默认
+    var modeExpanded by rememberSaveable { mutableStateOf(true) }
+    var styleExpanded by rememberSaveable { mutableStateOf(false) }
+    var colorExpanded by rememberSaveable { mutableStateOf(false) }
+    var backgroundExpanded by rememberSaveable { mutableStateOf(false) }
 
     // RGB 滑块：拖动时本地实时预览，松手才落盘，避免拖动过程频繁写 DataStore
     var red by remember { mutableStateOf(AppearanceColors.redOf(settings.customColor ?: AppearanceColors.DEFAULT_RGB)) }
@@ -129,7 +154,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     ) {
         LiTopBar(
             title = "外观",
-            subtitle = "主题模式、主题色与自定义背景，改动立即生效",
+            subtitle = "主题模式、内置样式、主题色与自定义背景，改动立即生效",
             onBack = onBack,
         )
         Column(
@@ -138,28 +163,67 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            // ---- 主题模式 ----
-            SectionLabel("主题模式")
-            AppearanceMode.entries.forEach { mode ->
-                val selected = settings.mode == mode
-                ModeCard(
-                    mode = mode,
-                    selected = selected,
-                    onClick = { scope.launch { store.setMode(mode) } },
-                )
-                Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
+
+            // ---- 模块 1：主题模式（默认展开） ----
+            CollapsibleModule(
+                title = "主题模式",
+                summary = settings.mode.label,
+                expanded = modeExpanded,
+                onToggle = { modeExpanded = !modeExpanded },
+            ) {
+                AppearanceMode.entries.forEach { mode ->
+                    val selected = settings.mode == mode
+                    ModeCard(
+                        mode = mode,
+                        selected = selected,
+                        onClick = { scope.launch { store.setMode(mode) } },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
             }
 
-            Spacer(Modifier.height(16.dp))
-            // ---- RGB 主题色 ----
-            SectionLabel("主题色（RGB 自定义）")
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.line, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
+            Spacer(Modifier.height(12.dp))
+            // ---- 模块 2：内置样式（节日主题，默认收起） ----
+            CollapsibleModule(
+                title = "内置样式（节日主题）",
+                summary = settings.style.label,
+                expanded = styleExpanded,
+                onToggle = { styleExpanded = !styleExpanded },
+            ) {
+                AppearanceStyle.entries.forEach { style ->
+                    StyleCard(
+                        style = style,
+                        selected = settings.style == style,
+                        // 用当前模式/明暗算出的样式预览色，切换模式后预览跟着变
+                        palette = AppearanceColors.buildPalette(
+                            mode = settings.mode,
+                            customColor = settings.customColor,
+                            systemDark = systemDark,
+                            hasMediaBackground = false,
+                            style = style,
+                        ),
+                        tokens = LiStyles.of(style),
+                        onClick = {
+                            scope.launch { store.setStyle(style) }
+                            messenger.show("已切换为「${style.label}」样式")
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            // ---- 模块 3：RGB 主题色（默认收起） ----
+            CollapsibleModule(
+                title = "主题色（RGB 自定义）",
+                summary = if (settings.customColor != null) {
+                    "自定义 ${AppearanceColors.argbToHex(previewArgb)}"
+                } else {
+                    "默认主题色"
+                },
+                expanded = colorExpanded,
+                onToggle = { colorExpanded = !colorExpanded },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -229,16 +293,17 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            // ---- 自定义背景 ----
-            SectionLabel("自定义背景（图片或视频）")
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.line, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
+            Spacer(Modifier.height(12.dp))
+            // ---- 模块 4：自定义背景（默认收起） ----
+            CollapsibleModule(
+                title = "自定义背景（图片或视频）",
+                summary = when {
+                    !settings.hasCustomBackground -> "未设置"
+                    settings.backgroundKind == BackgroundKind.VIDEO -> "视频背景"
+                    else -> "图片背景"
+                },
+                expanded = backgroundExpanded,
+                onToggle = { backgroundExpanded = !backgroundExpanded },
             ) {
                 val bgUri = settings.backgroundUri?.let(Uri::parse)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -349,15 +414,73 @@ fun AppearanceScreen(onBack: () -> Unit) {
     }
 }
 
+/**
+ * 可收起/展开的模块卡片：头部是标题 + 当前值摘要 + 展开箭头，点击整行切换。
+ *
+ * 圆角与描边跟随内置样式（[liCardShape] / [liCardBorder]），
+ * 内容用 [AnimatedVisibility] 做垂直展开/收起 + 淡入淡出。
+ */
 @Composable
-private fun SectionLabel(text: String) {
+private fun CollapsibleModule(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = LocalLiColors.current
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = colors.textSecondary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-    )
+    val shape = liCardShape()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .liCardBorder(shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Icon(
+                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                content = content,
+            )
+        }
+    }
 }
 
 /** 模式卡片：左侧勾选圆点 + 名称与说明 + 右侧三色小圆点预览该模式的底色/主色。 */
@@ -368,7 +491,7 @@ private fun ModeCard(
     onClick: () -> Unit,
 ) {
     val colors = LocalLiColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = liCardShape()
     val palette = when (mode) {
         AppearanceMode.SYSTEM -> colors
         AppearanceMode.LIGHT -> LightLiColors
@@ -380,7 +503,7 @@ private fun ModeCard(
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surface)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) colors.primary else colors.line, shape)
+            .liCardBorder(shape, highlight = if (selected) colors.primary else null)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -418,6 +541,98 @@ private fun ModeCard(
                         .border(1.dp, colors.line, CircleShape),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 内置样式卡片：勾选圆点 + 名称与说明 + 迷你预览（色块 / 小胶囊按钮 / 小卡片描边）。
+ *
+ * 预览按该样式在当前模式下的配色与令牌画，切换样式前就能看出按钮圆角、描边与配色差异。
+ */
+@Composable
+private fun StyleCard(
+    style: AppearanceStyle,
+    selected: Boolean,
+    palette: LiColors,
+    tokens: LiStyle,
+    onClick: () -> Unit,
+) {
+    val colors = LocalLiColors.current
+    val shape = liCardShape()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .liCardBorder(shape, highlight = if (selected) colors.primary else null)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (selected) "已选中" else null,
+                tint = if (selected) colors.primary else colors.textFaint,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = style.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = style.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        // 迷你预览：底色/卡片色/主色三个色点 + 按该样式圆角描边画的小按钮与小卡片
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(-4.dp)) {
+                listOf(palette.background, palette.surface, palette.primary).forEach { swatch ->
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                            .border(1.dp, colors.line, CircleShape),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(width = 46.dp, height = 20.dp)
+                    .clip(RoundedCornerShape(tokens.primaryButtonRadius.dp))
+                    .background(palette.primary)
+                    .liCardBorder(
+                        shape = RoundedCornerShape(tokens.primaryButtonRadius.dp),
+                        highlight = tokens.buttonBorderColor,
+                        highlightWidth = tokens.buttonBorderWidth.dp,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .size(width = 34.dp, height = 22.dp)
+                    .clip(RoundedCornerShape(tokens.cardRadius.dp))
+                    .background(palette.background)
+                    .liCardBorder(
+                        shape = RoundedCornerShape(tokens.cardRadius.dp),
+                        highlight = tokens.cardBorderColor ?: colors.line,
+                        highlightWidth = tokens.cardBorderWidth.dp,
+                    ),
+            )
         }
     }
 }

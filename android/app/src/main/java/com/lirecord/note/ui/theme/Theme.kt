@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 @Composable
 fun LiRecordTheme(
     colors: LiColors = if (isSystemInDarkTheme()) DarkLiColors else LightLiColors,
+    style: LiStyle = LocalLiStyle.current,
     content: @Composable () -> Unit,
 ) {
     val scheme = if (colors.isDark) {
@@ -48,7 +49,11 @@ fun LiRecordTheme(
         )
     }
 
-    CompositionLocalProvider(LocalLiColors provides colors) {
+    // 配色与形状一起下发：页面里用 LocalLiColors 取色、用 LocalLiStyle 取圆角/描边
+    CompositionLocalProvider(
+        LocalLiColors provides colors,
+        LocalLiStyle provides style,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = LiTypography,

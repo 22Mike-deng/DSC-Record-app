@@ -3,7 +3,6 @@ package com.lirecord.note.ui.skills
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,8 @@ import com.lirecord.note.ui.components.ConfirmDialog
 import com.lirecord.note.ui.components.SheetAction
 import com.lirecord.note.ui.components.relativeTimeLabel
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 
 private val HeaderHeight = 34.dp
 private val PromptBlockHeight = 160.dp
@@ -64,7 +65,6 @@ private val FooterHeight = 22.dp
 private val CardPadding = 12.dp
 private val CardGapLarge = 10.dp
 private val CardGapSmall = 8.dp
-private val CardShape = RoundedCornerShape(16.dp)
 
 /**
  * 卡片总高度由内部固定件算出：标题行 + 提示词块 + 底部行 + 间距 + 上下内边距。
@@ -96,6 +96,8 @@ fun SkillCard(
 ) {
     val colors = LocalLiColors.current
     val density = LocalDensity.current.density
+    // 卡片圆角与描边跟内置样式走（默认 16dp + 1dp 线条色，节日样式是暖金/金色描边）
+    val cardShape = liCardShape()
     var flipped by rememberSaveable(skill.id) { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -117,9 +119,9 @@ fun SkillCard(
                 // 12 * density 是经验值：太近会透视变形，太远看不出翻面
                 cameraDistance = 12f * density
             }
-            .clip(CardShape)
+            .clip(cardShape)
             .background(colors.surface)
-            .border(1.dp, colors.line, CardShape)
+            .liCardBorder(cardShape)
             .padding(CardPadding),
     ) {
         if (showingFront) {

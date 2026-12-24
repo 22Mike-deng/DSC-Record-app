@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lirecord.note.ui.theme.AccentTone
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 import com.lirecord.note.ui.theme.toneMain
 import com.lirecord.note.ui.theme.toneSoft
 
@@ -46,12 +48,13 @@ fun ManagementRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLiColors.current
+    val shape = liCardShape()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp)),
+            .liCardBorder(shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -157,12 +160,13 @@ fun SummaryStrip(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLiColors.current
+    val shape = liCardShape()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+            .liCardBorder(shape)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

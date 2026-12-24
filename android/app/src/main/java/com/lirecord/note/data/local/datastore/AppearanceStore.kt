@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lirecord.note.domain.model.AppearanceMode
 import com.lirecord.note.domain.model.AppearanceSettings
+import com.lirecord.note.domain.model.AppearanceStyle
 import com.lirecord.note.domain.model.BackgroundKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -35,11 +36,17 @@ class AppearanceStore(private val context: Context) {
                 backgroundOpacity = preferences[KeyBackgroundOpacity]
                     ?: AppearanceSettings.OPACITY_MAX,
                 backgroundBlur = preferences[KeyBackgroundBlur] ?: AppearanceSettings.BLUR_MIN,
+                style = AppearanceStyle.fromStored(preferences[KeyStyle]),
             ).normalized()
         }
 
     suspend fun setMode(mode: AppearanceMode) {
         context.appearanceDataStore.edit { it[KeyMode] = mode.name }
+    }
+
+    /** 只切换内置样式；自定义背景、主题色与模式都保持不变。 */
+    suspend fun setStyle(style: AppearanceStyle) {
+        context.appearanceDataStore.edit { it[KeyStyle] = style.name }
     }
 
     suspend fun setCustomColor(argb: Int) {
@@ -92,5 +99,6 @@ class AppearanceStore(private val context: Context) {
         val KeyBackgroundKind = stringPreferencesKey("appearance_background_kind")
         val KeyBackgroundOpacity = intPreferencesKey("appearance_background_opacity")
         val KeyBackgroundBlur = intPreferencesKey("appearance_background_blur")
+        val KeyStyle = stringPreferencesKey("appearance_style")
     }
 }

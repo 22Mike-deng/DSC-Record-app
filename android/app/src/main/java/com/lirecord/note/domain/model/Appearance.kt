@@ -18,6 +18,25 @@ enum class AppearanceMode(val label: String, val description: String) {
     }
 }
 
+/**
+ * 内置外观样式（节日主题）：只换形状令牌与节日配色，不改变业务数据。
+ *
+ * - [DEFAULT]：与历史版本完全一致的圆角与配色；
+ * - [WINTER_SOLSTICE] / [CHRISTMAS]：在图形令牌表（ui/theme/LiStyle.kt）与
+ *   节日配色（ui/theme/AppearanceColors.kt）里各自定义圆角、描边、主色。
+ */
+enum class AppearanceStyle(val label: String, val description: String) {
+    DEFAULT("默认", "简洁圆角与清爽配色，日常样式"),
+    WINTER_SOLSTICE("冬至", "暖金与米白，长夜暖光；圆润卡片与暖金描边"),
+    CHRISTMAS("圣诞节", "松绿与圣诞红，金色描边；胶囊按钮与节日装饰"),
+    ;
+
+    companion object {
+        fun fromStored(value: String?): AppearanceStyle =
+            entries.firstOrNull { it.name == value } ?: DEFAULT
+    }
+}
+
 /** 自定义背景的媒体类型。 */
 enum class BackgroundKind(val label: String) {
     IMAGE("图片"),
@@ -46,6 +65,8 @@ data class AppearanceSettings(
     val backgroundOpacity: Int = 100,
     /** 背景模糊半径（dp）：0 清晰，越大越模糊；图片与视频都生效（视频需 Android 12+）。 */
     val backgroundBlur: Int = 0,
+    /** 内置样式（节日主题）：默认 / 冬至 / 圣诞节。 */
+    val style: AppearanceStyle = AppearanceStyle.DEFAULT,
 ) {
     val hasCustomBackground: Boolean
         get() = !backgroundUri.isNullOrBlank() && backgroundKind != null

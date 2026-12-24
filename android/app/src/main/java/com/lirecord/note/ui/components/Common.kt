@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lirecord.note.domain.model.RecordType
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.LocalLiStyle
 
 @Composable
 fun LiTopBar(
@@ -120,11 +121,16 @@ fun PrimaryButton(
     icon: ImageVector? = null,
 ) {
     val colors = LocalLiColors.current
+    val style = LocalLiStyle.current
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
         modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(style.primaryButtonRadius.dp),
+        border = style.buttonBorderWidth.takeIf { it > 0f }?.let { width ->
+            // 节日样式（冬至暖金 / 圣诞金边）用描边替换默认无边框按钮
+            BorderStroke(width.dp, style.buttonBorderColor ?: colors.onPrimary.copy(alpha = 0.6f))
+        },
         contentPadding = PaddingValues(horizontal = 20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.primary,
@@ -155,10 +161,14 @@ fun SecondaryButton(
     icon: ImageVector? = null,
 ) {
     val colors = LocalLiColors.current
+    val style = LocalLiStyle.current
     Button(
         onClick = onClick,
         modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(style.secondaryButtonRadius.dp),
+        border = style.buttonBorderWidth.takeIf { it > 0f }?.let { width ->
+            BorderStroke(width.dp, style.buttonBorderColor ?: colors.line)
+        },
         contentPadding = PaddingValues(horizontal = 18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.soft,

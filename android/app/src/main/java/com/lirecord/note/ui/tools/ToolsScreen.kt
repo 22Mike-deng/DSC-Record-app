@@ -47,11 +47,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lirecord.note.domain.model.AppearanceStyle
 import com.lirecord.note.domain.model.ToolIcon
 import com.lirecord.note.domain.model.ToolId
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.PrimaryButton
 import com.lirecord.note.ui.theme.LocalLiColors
+import com.lirecord.note.ui.theme.LocalLiStyle
+import com.lirecord.note.ui.theme.liCardBorder
+import com.lirecord.note.ui.theme.liCardShape
 
 /**
  * 工具页：1:1 卡片导航。长按卡片可换图标。
@@ -124,12 +128,17 @@ private fun ToolCard(
     onLongClick: () -> Unit,
 ) {
     val colors = LocalLiColors.current
+    // 默认样式保持 1.3.1 的 20dp 圆角；节日样式跟随样式圆角（冬至 18dp / 圣诞 14dp）
+    val shape = liCardShape().let { base ->
+        if (LocalLiStyle.current.style == AppearanceStyle.DEFAULT) RoundedCornerShape(20.dp) else base
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(colors.surface)
+            .liCardBorder(shape)
             .clickable(onClick = onClick)
             .padding(16.dp),
     ) {

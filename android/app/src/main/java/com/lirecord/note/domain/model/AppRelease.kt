@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.3.2",
+            date = "2026-12-24",
+            highlights = listOf(
+                "「导航」返回按钮可在屏幕任意位置拖动，初始位于底部区域；网页上下仍各留 5% 屏高，空出的区域显示应用主题背景",
+                "外观页改为可收起/展开的模块：主题模式默认展开，内置样式、主题色、自定义背景默认收起",
+                "新增内置节日样式：冬至主题、圣诞节主题，切换按钮圆角与描边、卡片边框样式、节日配色与装饰",
+            ),
+        ),
+        AppRelease(
             version = "1.3.1",
             date = "2026-12-24",
             highlights = listOf(
