@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                             AppBackground(
                                 settings = appearance,
                                 scrimColor = scrim,
+                                baseColor = basePalette.background,
                                 modifier = Modifier.matchParentSize(),
                             )
                         }

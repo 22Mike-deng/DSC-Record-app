@@ -2,9 +2,12 @@ package com.lirecord.note.ui.theme
 
 import android.content.Context
 import android.graphics.Matrix
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.background
@@ -14,10 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -29,27 +35,43 @@ import kotlin.math.max
 
 /**
  * 应用级自定义背景层：图片用 Coil 裁切铺满，视频用静音循环的 TextureView 铺满（center-crop），
- * 上方叠一层 [scrimColor] 半透明遮罩保证前景文字可读。
+ * 支持「背景透明度」与「模糊度」，最上层叠半透明遮罩保证前景文字可读。
  *
- * 仅在有自定义背景时被组合；切到无背景页面的状态由上层控制，这里只负责画。
+ * 底层先铺 [baseColor]（当前主题底色）：透明度调到很低时背景回退成纯主题底色而不是黑屏。
  */
 @Composable
 fun AppBackground(
     settings: AppearanceSettings,
     scrimColor: Color,
+    baseColor: Color,
     modifier: Modifier = Modifier,
 ) {
     if (!settings.hasCustomBackground) return
     val uri = settings.backgroundUri?.let(Uri::parse) ?: return
-    Box(modifier = modifier.fillMaxSize().clipToBounds()) {
+    val normal = settings.normalized()
+    val opacity = normal.backgroundOpacity / AppearanceSettings.OPACITY_MAX.toFloat()
+    val blurDp = normal.backgroundBlur
+    Box(modifier = modifier.fillMaxSize().clipToBounds().background(baseColor)) {
         when (settings.backgroundKind) {
-            BackgroundKind.IMAGE -> AsyncImage(
-                model = uri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+            BackgroundKind.IMAGE -> {
+                val mediaModifier = if (blurDp > 0) {
+                    Modifier.fillMaxSize().alpha(opacity).blur(blurDp.dp)
+                } else {
+                    Modifier.fillMaxSize().alpha(opacity)
+                }
+                AsyncImage(
+                    model = uri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = mediaModifier,
+                )
+            }
+            BackgroundKind.VIDEO -> VideoBackground(
+                uri = uri,
+                alpha = opacity,
+                blurRadiusDp = blurDp,
                 modifier = Modifier.fillMaxSize(),
             )
-            BackgroundKind.VIDEO -> VideoBackground(uri = uri, modifier = Modifier.fillMaxSize())
             null -> Unit
         }
         Box(modifier = Modifier.fillMaxSize().background(scrimColor))
@@ -60,10 +82,16 @@ fun AppBackground(
  * 视频背景：TextureView + MediaPlayer。
  *
  * - 静音循环，按视频尺寸做 center-crop（矩阵缩放），不会出现黑边；
+ * - 透明度直接改 View alpha；模糊用 RenderEffect（Android 12+，低版本自动忽略）；
  * - 跟随生命周期：应用退后台暂停、回前台继续；资源释放与 TextureView 销毁时同步释放。
  */
 @Composable
-fun VideoBackground(uri: Uri, modifier: Modifier = Modifier) {
+fun VideoBackground(
+    uri: Uri,
+    alpha: Float = 1f,
+    blurRadiusDp: Int = 0,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember(uri) {
@@ -86,7 +114,15 @@ fun VideoBackground(uri: Uri, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            TextureView(ctx).also { controller.attach(it) }
+            TextureView(ctx).also {
+                controller.setAlpha(alpha)
+                controller.setBlur(blurRadiusDp)
+                controller.attach(it)
+            }
+        },
+        update = {
+            controller.setAlpha(alpha)
+            controller.setBlur(blurRadiusDp)
         },
     )
 }
@@ -102,9 +138,13 @@ private class BackgroundVideoController(
     private var videoWidth = 0
     private var videoHeight = 0
     private var released = false
+    private var alphaValue = 1f
+    private var blurValue = 0f
 
     fun attach(view: TextureView) {
         target = view
+        view.alpha = alphaValue
+        applyBlur(view, blurValue)
         view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 startPlayer(view)
@@ -122,6 +162,29 @@ private class BackgroundVideoController(
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
         }
         if (view.isAvailable) startPlayer(view)
+    }
+
+    fun setAlpha(value: Float) {
+        alphaValue = value.coerceIn(0f, 1f)
+        target?.alpha = alphaValue
+    }
+
+    fun setBlur(radiusDp: Int) {
+        blurValue = radiusDp.coerceAtLeast(0).toFloat()
+        target?.let { applyBlur(it, blurValue) }
+    }
+
+    /** 模糊只在 Android 12+ 的 RenderEffect 上支持；低版本忽略，不影响其他功能。 */
+    private fun applyBlur(view: TextureView, radiusDp: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        runCatching {
+            if (radiusDp <= 0f) {
+                view.setRenderEffect(null)
+            } else {
+                val px = radiusDp * view.resources.displayMetrics.density
+                view.setRenderEffect(RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP))
+            }
+        }
     }
 
     private fun startPlayer(view: TextureView) {

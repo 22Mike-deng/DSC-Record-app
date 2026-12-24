@@ -32,7 +32,10 @@ class AppearanceStore(private val context: Context) {
                 customColor = preferences[KeyColor] ?: null,
                 backgroundUri = preferences[KeyBackgroundUri]?.takeIf { it.isNotBlank() },
                 backgroundKind = BackgroundKind.fromStored(preferences[KeyBackgroundKind]),
-            )
+                backgroundOpacity = preferences[KeyBackgroundOpacity]
+                    ?: AppearanceSettings.OPACITY_MAX,
+                backgroundBlur = preferences[KeyBackgroundBlur] ?: AppearanceSettings.BLUR_MIN,
+            ).normalized()
         }
 
     suspend fun setMode(mode: AppearanceMode) {
@@ -55,9 +58,30 @@ class AppearanceStore(private val context: Context) {
     }
 
     suspend fun clearBackground() {
+        // 移除背景时把透明度/模糊度一起复位，下次再选背景从原图、清晰状态开始
         context.appearanceDataStore.edit {
             it.remove(KeyBackgroundUri)
             it.remove(KeyBackgroundKind)
+            it.remove(KeyBackgroundOpacity)
+            it.remove(KeyBackgroundBlur)
+        }
+    }
+
+    suspend fun setBackgroundOpacity(opacity: Int) {
+        context.appearanceDataStore.edit {
+            it[KeyBackgroundOpacity] = opacity.coerceIn(
+                AppearanceSettings.OPACITY_MIN,
+                AppearanceSettings.OPACITY_MAX,
+            )
+        }
+    }
+
+    suspend fun setBackgroundBlur(blur: Int) {
+        context.appearanceDataStore.edit {
+            it[KeyBackgroundBlur] = blur.coerceIn(
+                AppearanceSettings.BLUR_MIN,
+                AppearanceSettings.BLUR_MAX,
+            )
         }
     }
 
@@ -66,5 +90,7 @@ class AppearanceStore(private val context: Context) {
         val KeyColor = intPreferencesKey("appearance_custom_color")
         val KeyBackgroundUri = stringPreferencesKey("appearance_background_uri")
         val KeyBackgroundKind = stringPreferencesKey("appearance_background_kind")
+        val KeyBackgroundOpacity = intPreferencesKey("appearance_background_opacity")
+        val KeyBackgroundBlur = intPreferencesKey("appearance_background_blur")
     }
 }

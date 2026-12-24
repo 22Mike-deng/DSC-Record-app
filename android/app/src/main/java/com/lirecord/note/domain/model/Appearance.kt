@@ -42,7 +42,23 @@ data class AppearanceSettings(
     val customColor: Int? = null,
     val backgroundUri: String? = null,
     val backgroundKind: BackgroundKind? = null,
+    /** 背景不透明度：0 完全透明（只剩主题底色与遮罩），100 原样显示。 */
+    val backgroundOpacity: Int = 100,
+    /** 背景模糊半径（dp）：0 清晰，越大越模糊；图片与视频都生效（视频需 Android 12+）。 */
+    val backgroundBlur: Int = 0,
 ) {
     val hasCustomBackground: Boolean
         get() = !backgroundUri.isNullOrBlank() && backgroundKind != null
+
+    fun normalized(): AppearanceSettings = copy(
+        backgroundOpacity = backgroundOpacity.coerceIn(OPACITY_MIN, OPACITY_MAX),
+        backgroundBlur = backgroundBlur.coerceIn(BLUR_MIN, BLUR_MAX),
+    )
+
+    companion object {
+        const val OPACITY_MIN = 0
+        const val OPACITY_MAX = 100
+        const val BLUR_MIN = 0
+        const val BLUR_MAX = 24
+    }
 }

@@ -101,6 +101,12 @@ fun AppearanceScreen(onBack: () -> Unit) {
     }
     val previewArgb = AppearanceColors.rgbToArgb(red, green, blue)
 
+    // 背景透明度/模糊度：同样拖动时本地实时预览，松手落盘
+    var opacity by remember { mutableStateOf(settings.backgroundOpacity) }
+    var blur by remember { mutableStateOf(settings.backgroundBlur) }
+    LaunchedEffect(settings.backgroundOpacity) { opacity = settings.backgroundOpacity }
+    LaunchedEffect(settings.backgroundBlur) { blur = settings.backgroundBlur }
+
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             persistReadPermission(context, uri)
@@ -301,6 +307,24 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     )
                 }
                 if (settings.hasCustomBackground) {
+                    Spacer(Modifier.height(12.dp))
+                    BackgroundParamSlider(
+                        title = "背景透明度",
+                        hint = "越低越透明，0% 只剩主题底色；当前 ${opacity}%",
+                        value = opacity,
+                        valueRange = AppearanceSettings.OPACITY_MIN.toFloat()..AppearanceSettings.OPACITY_MAX.toFloat(),
+                        onValueChange = { opacity = it.roundToInt() },
+                        onFinished = { scope.launch { store.setBackgroundOpacity(opacity) } },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    BackgroundParamSlider(
+                        title = "背景模糊度",
+                        hint = "数值越大越朦胧（视频模糊需 Android 12 及以上）；当前 ${blur}dp",
+                        value = blur,
+                        valueRange = AppearanceSettings.BLUR_MIN.toFloat()..AppearanceSettings.BLUR_MAX.toFloat(),
+                        onValueChange = { blur = it.roundToInt() },
+                        onFinished = { scope.launch { store.setBackgroundBlur(blur) } },
+                    )
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton(
                         text = "移除自定义背景",
@@ -433,6 +457,43 @@ private fun RgbSlider(
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary,
             modifier = Modifier.width(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun BackgroundParamSlider(
+    title: String,
+    hint: String,
+    value: Int,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+) {
+    val colors = LocalLiColors.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = onValueChange,
+            onValueChangeFinished = onFinished,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.primary,
+                activeTrackColor = colors.primary,
+                inactiveTrackColor = colors.soft,
+            ),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

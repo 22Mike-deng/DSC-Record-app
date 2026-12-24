@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.3.1",
+            date = "2026-12-24",
+            highlights = listOf(
+                "自定义背景新增「透明度」与「模糊度」调节，图片与视频背景都生效（视频模糊需 Android 12 及以上），松手保存即时预览",
+                "「导航」页面改为距顶部、底部各留 5% 屏高，不再顶满全屏，上下露出应用背景",
+                "「返回应用」按钮移入顶部留白带，可在顶部区域内自由拖动，不再遮挡网页内容",
+            ),
+        ),
+        AppRelease(
             version = "1.3.0",
             date = "2026-12-24",
             highlights = listOf(

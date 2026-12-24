@@ -54,6 +54,19 @@ class AppearanceColorsTest {
     }
 
     @Test
+    fun `外观设置背景参数默认值正确且越界会被夹紧`() {
+        val defaults = AppearanceSettings()
+        assertEquals(100, defaults.backgroundOpacity)
+        assertEquals(0, defaults.backgroundBlur)
+        val normalized = defaults.copy(backgroundOpacity = 200, backgroundBlur = 99).normalized()
+        assertEquals(100, normalized.backgroundOpacity)
+        assertEquals(24, normalized.backgroundBlur)
+        val low = defaults.copy(backgroundOpacity = -5, backgroundBlur = -3).normalized()
+        assertEquals(0, low.backgroundOpacity)
+        assertEquals(0, low.backgroundBlur)
+    }
+
+    @Test
     fun `四种模式产生各自可区分的配色`() {
         val light = AppearanceColors.buildPalette(AppearanceMode.LIGHT, null, systemDark = true, hasMediaBackground = false)
         val dark = AppearanceColors.buildPalette(AppearanceMode.DARK, null, systemDark = false, hasMediaBackground = false)
