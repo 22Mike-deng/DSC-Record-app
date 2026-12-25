@@ -20,6 +20,15 @@ object AppChangelog {
 
     val entries: List<AppRelease> = listOf(
         AppRelease(
+            version = "1.3.3",
+            date = "2026-12-25",
+            highlights = listOf(
+                "设置 → 主题与背景 → 自定义背景新增 5 张系统内置背景（001~005），点击缩略图即可切换，无需选图与存储权限，离线可用",
+                "系统背景同样支持背景透明度、模糊度，可与主题模式、内置节日样式叠加；移除自定义背景即恢复纯色底",
+                "选自定义图片/视频会覆盖系统背景，选系统背景也会替换自定义图片/视频，二者共用同一背景位",
+            ),
+        ),
+        AppRelease(
             version = "1.3.2",
             date = "2026-12-24",
             highlights = listOf(

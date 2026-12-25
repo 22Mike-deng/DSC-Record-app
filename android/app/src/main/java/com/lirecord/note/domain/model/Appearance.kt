@@ -50,10 +50,35 @@ enum class BackgroundKind(val label: String) {
 }
 
 /**
+ * 系统内置背景（5 张随包图片，001~005）。
+ *
+ * 设计要点：不新增 DataStore 字段，复用 [AppearanceSettings.backgroundUri] 与
+ * [AppearanceSettings.backgroundKind]，只用一个不可与系统 content:// URI 冲突的
+ * 自定义 scheme 前缀（[URI_PREFIX]）标记「这是系统背景」，于是透明度、模糊度、
+ * 遮罩、移除背景、旧数据迁移全部原样复用；渲染层识别到该前缀就改用包内 drawable
+ * 而不是去访问 content URI（因此不需要任何存储权限）。
+ */
+object SystemBackgrounds {
+    const val URI_PREFIX = "sysbg://"
+
+    /** 可用编码，顺序即 UI 展示顺序（001 → 005）。 */
+    val codes: List<String> = listOf("001", "002", "003", "004", "005")
+
+    fun uriFor(code: String): String = URI_PREFIX + code
+
+    fun isSystemUri(uri: String?): Boolean = uri != null && uri.startsWith(URI_PREFIX)
+
+    /** 仅当前缀正确且编码在白名单内才返回编码，避免伪造/损坏的 URI 被当成系统背景。 */
+    fun codeOf(uri: String?): String? =
+        if (isSystemUri(uri)) uri!!.removePrefix(URI_PREFIX).takeIf { it in codes } else null
+}
+
+/**
  * 外观设置（DataStore 持久化）。
  *
  * - [customColor] 为 0xRRGGBB（无 alpha），为空表示用内置主题色；
  * - [backgroundUri] 为用户通过系统文档选择器选中的图片 / 视频 URI（已申请持久读权限），
+ *   或系统背景的 `sysbg://001` ~ `sysbg://005`（见 [SystemBackgrounds]），
  *   为空表示使用纯色背景。
  */
 data class AppearanceSettings(
@@ -70,6 +95,22 @@ data class AppearanceSettings(
 ) {
     val hasCustomBackground: Boolean
         get() = !backgroundUri.isNullOrBlank() && backgroundKind != null
+
+    /**
+     * 当前背景若是系统内置背景，返回编码（001~005），否则返回 null。
+     * 只在 [hasCustomBackground] 为真且类型是图片（[BackgroundKind.IMAGE]）时成立：
+     * 视频背景下即使 URI 带 sysbg 前缀也不当作系统背景，避免渲染分支误用包内静态图。
+     */
+    val systemBackgroundCode: String?
+        get() = if (hasCustomBackground && backgroundKind == BackgroundKind.IMAGE) {
+            SystemBackgrounds.codeOf(backgroundUri)
+        } else {
+            null
+        }
+
+    /** 是否正在使用系统内置背景（渲染层据此走包内 drawable，不访问 content URI）。 */
+    val isSystemBackground: Boolean
+        get() = systemBackgroundCode != null
 
     fun normalized(): AppearanceSettings = copy(
         backgroundOpacity = backgroundOpacity.coerceIn(OPACITY_MIN, OPACITY_MAX),

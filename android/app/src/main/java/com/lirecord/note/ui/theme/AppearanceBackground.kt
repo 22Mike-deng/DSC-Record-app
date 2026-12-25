@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.Surface
 import android.view.TextureView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -59,12 +61,24 @@ fun AppBackground(
                 } else {
                     Modifier.fillMaxSize().alpha(opacity)
                 }
-                AsyncImage(
-                    model = uri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = mediaModifier,
-                )
+                // 系统内置背景走包内 drawable（不是 content://，不涉及权限）；
+                // 其余自定义图片仍交给 Coil 按 content URI 加载。
+                val systemRes = systemBackgroundDrawable(settings.systemBackgroundCode)
+                if (systemRes != null) {
+                    Image(
+                        painter = painterResource(systemRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = mediaModifier,
+                    )
+                } else {
+                    AsyncImage(
+                        model = uri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = mediaModifier,
+                    )
+                }
             }
             BackgroundKind.VIDEO -> VideoBackground(
                 uri = uri,

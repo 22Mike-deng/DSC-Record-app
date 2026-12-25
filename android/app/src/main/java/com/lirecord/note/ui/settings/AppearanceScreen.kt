@@ -10,6 +10,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +72,7 @@ import com.lirecord.note.domain.model.AppearanceMode
 import com.lirecord.note.domain.model.AppearanceSettings
 import com.lirecord.note.domain.model.AppearanceStyle
 import com.lirecord.note.domain.model.BackgroundKind
+import com.lirecord.note.domain.model.SystemBackgrounds
 import com.lirecord.note.ui.components.LiTopBar
 import com.lirecord.note.ui.components.LocalMessenger
 import com.lirecord.note.ui.components.PrimaryButton
@@ -82,6 +87,7 @@ import com.lirecord.note.ui.theme.LightLiColors
 import com.lirecord.note.ui.theme.LocalLiColors
 import com.lirecord.note.ui.theme.liCardBorder
 import com.lirecord.note.ui.theme.liCardShape
+import com.lirecord.note.ui.theme.systemBackgroundDrawable
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -299,6 +305,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 title = "自定义背景（图片或视频）",
                 summary = when {
                     !settings.hasCustomBackground -> "未设置"
+                    settings.systemBackgroundCode != null -> "系统背景 ${settings.systemBackgroundCode}"
                     settings.backgroundKind == BackgroundKind.VIDEO -> "视频背景"
                     else -> "图片背景"
                 },
@@ -306,6 +313,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 onToggle = { backgroundExpanded = !backgroundExpanded },
             ) {
                 val bgUri = settings.backgroundUri?.let(Uri::parse)
+                // 系统背景不是 content:// URI，预览直接读包内资源；其它情况保持原逻辑
+                val systemCode = settings.systemBackgroundCode
+                val systemRes = systemBackgroundDrawable(systemCode)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -315,6 +325,12 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
+                            systemRes != null -> Image(
+                                painter = painterResource(systemRes),
+                                contentDescription = "系统背景预览",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                             bgUri == null -> Icon(
                                 imageVector = Icons.Filled.Image,
                                 contentDescription = null,
@@ -339,6 +355,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when {
+                                systemCode != null -> "当前：系统背景 $systemCode"
                                 bgUri == null -> "未设置自定义背景"
                                 settings.backgroundKind == BackgroundKind.VIDEO -> "当前：视频背景"
                                 else -> "当前：图片背景"
@@ -370,6 +387,65 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         onClick = { videoPicker.launch(arrayOf("video/*")) },
                         modifier = Modifier.weight(1f),
                     )
+                }
+                // ---- 系统内置背景（5 张随包图片，点击即切换，不走系统选择器、不需要存储权限） ----
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "系统背景",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "内置 5 张，点击切换；无需选图与存储权限，离线可用",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SystemBackgrounds.codes) { code ->
+                        val resId = systemBackgroundDrawable(code)
+                        if (resId != null) {
+                            val selected = settings.systemBackgroundCode == code
+                            val thumbShape = RoundedCornerShape(10.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        scope.launch {
+                                            store.setBackground(
+                                                SystemBackgrounds.uriFor(code),
+                                                BackgroundKind.IMAGE,
+                                            )
+                                        }
+                                        messenger.show("已设置系统背景 $code")
+                                    }
+                                    .padding(2.dp),
+                            ) {
+                                Image(
+                                    painter = painterResource(resId),
+                                    contentDescription = "系统背景 $code",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 56.dp, height = 76.dp)
+                                        .clip(thumbShape)
+                                        .border(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) colors.primary else colors.line,
+                                            shape = thumbShape,
+                                        ),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primary else colors.textSecondary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
                 }
                 if (settings.hasCustomBackground) {
                     Spacer(Modifier.height(12.dp))

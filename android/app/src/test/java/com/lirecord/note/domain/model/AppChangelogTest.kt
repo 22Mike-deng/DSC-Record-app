@@ -25,33 +25,56 @@ class AppChangelogTest {
     }
 
     @Test
-    fun `最新一条是 1_3_2 且日期与内容对得上`() {
+    fun `最新一条是 1_3_3 且日期与内容对得上`() {
         val latest = AppChangelog.entries.first()
 
-        assertEquals("最新版本应排在最前", "1.3.2", latest.version)
-        assertEquals("1.3.2 的发版日期", "2026-12-24", latest.date)
+        assertEquals("最新版本应排在最前", "1.3.3", latest.version)
+        assertEquals("1.3.3 的发版日期", "2026-12-25", latest.date)
+        assertTrue(
+            "1.3.3 的变更说明应提到系统背景与内置 5 张图",
+            latest.highlights.any { it.contains("系统背景") || it.contains("内置 5 张") },
+        )
+        assertTrue(
+            "1.3.3 的变更说明应给出 001~005 编码范围",
+            latest.highlights.any { it.contains("001~005") },
+        )
+        assertTrue(
+            "1.3.3 的变更说明应提到系统背景同样支持透明度与模糊度",
+            latest.highlights.any { it.contains("透明度") && it.contains("模糊") },
+        )
+        assertEquals("1.3.3 应按三条说明发版", 3, latest.highlights.size)
+    }
+
+    @Test
+    fun `1_3_3 不许覆盖掉 1_3_2 与 1_3_1 的既有变更说明`() {
+        // 新版本追加在最前，旧版本整体后移一位，内容不能丢
+        val previous = AppChangelog.entries[1]
+        assertEquals("上一条应是 1.3.2，没被覆盖", "1.3.2", previous.version)
+        assertEquals("1.3.2 的日期", "2026-12-24", previous.date)
+        assertEquals("1.3.2 应仍保留三条说明", 3, previous.highlights.size)
         assertTrue(
             "1.3.2 的变更说明应提到导航返回键可拖动与初始位置",
-            latest.highlights.any { it.contains("导航") && it.contains("返回") && it.contains("拖动") },
+            previous.highlights.any { it.contains("导航") && it.contains("返回") && it.contains("拖动") },
         )
         assertTrue(
             "1.3.2 的变更说明应提到外观页改为可收起/展开的模块",
-            latest.highlights.any { it.contains("外观") && it.contains("展开") },
+            previous.highlights.any { it.contains("外观") && it.contains("展开") },
         )
         assertTrue(
             "1.3.2 的变更说明应提到冬至与圣诞节内置样式",
-            latest.highlights.any { it.contains("冬至") && it.contains("圣诞") },
+            previous.highlights.any { it.contains("冬至") && it.contains("圣诞") },
         )
-        assertEquals("1.3.2 应按三条说明发版", 3, latest.highlights.size)
-        assertEquals("上一条仍是 1.3.1，没被覆盖", "1.3.1", AppChangelog.entries[1].version)
-        assertEquals("上一条的日期", "2026-12-24", AppChangelog.entries[1].date)
+
+        val older = AppChangelog.entries[2]
+        assertEquals("再上一条仍是 1.3.1，没被覆盖", "1.3.1", older.version)
+        assertEquals("1.3.1 的日期", "2026-12-24", older.date)
         assertTrue(
             "1.3.1 仍保留透明度与模糊度说明",
-            AppChangelog.entries[1].highlights.any { it.contains("透明度") || it.contains("模糊") },
+            older.highlights.any { it.contains("透明度") || it.contains("模糊") },
         )
         assertTrue(
             "1.3.1 仍保留导航间距说明",
-            AppChangelog.entries[1].highlights.any { it.contains("导航") || it.contains("返回") },
+            older.highlights.any { it.contains("导航") || it.contains("返回") },
         )
     }
 
